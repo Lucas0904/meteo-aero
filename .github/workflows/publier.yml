@@ -1,0 +1,64 @@
+name: Publier
+# Récupère METAR, TAF et SIGMET, puis publie le site avec ces données.
+on:
+  schedule:
+    - cron: '3-59/10 * * * *'
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: publier
+  cancel-in-progress: false
+jobs:
+  publier:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.site.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - uses: actions/configure-pages@v6
+        id: pages
+      - name: Tests
+        if: github.event_name != 'schedule'
+        run: npm test
+      - name: Données
+        run: |
+          cp -r site _site
+          node scripts/recuperer.mjs _site/donnees "$SITE"
+        env:
+          SITE: ${{ steps.pages.outputs.base_url }}
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+      - uses: actions/deploy-pages@v5
+        id: site
+  # GitHub arrête les tâches programmées d'un dépôt public resté 60 jours sans commit
+  garder-actif:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      contents: write
+    steps:
+      - name: Commit vide si le dernier a plus de 45 jours
+        run: |
+          dernier=$(gh api "repos/$DEPOT/commits?per_page=1" --jq '.[0].commit.committer.date')
+          [ $(( $(date +%s) - $(date -d "$dernier" +%s) )) -lt $((45 * 86400)) ] && exit 0
+          sha=$(gh api "repos/$DEPOT/git/ref/heads/main" --jq .object.sha)
+          arbre=$(gh api "repos/$DEPOT/git/commits/$sha" --jq .tree.sha)
+          neuf=$(gh api "repos/$DEPOT/git/commits" -f message='Maintien des tâches programmées' -f tree="$arbre" -f "parents[]=$sha" --jq .sha)
+          gh api -X PATCH "repos/$DEPOT/git/refs/heads/main" -f sha="$neuf" > /dev/null
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEPOT: ${{ github.repository }}

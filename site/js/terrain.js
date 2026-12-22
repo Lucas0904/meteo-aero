@@ -20,7 +20,7 @@ export function sceneTerrain(k, { terrain, e, t, pano, haut = 78 }, ech) {
   const P = new Placeur(g, w, h), etat = e?.etat, l = couches(etat), gr = graine(terrain.oaci), ferme = l.some((c) => COUVERTURE[c.couv] > .6);
   P.bloquer(0, 0, w, haut - 14); let pret = true;
   ciel(g, 0, w, 0, sol + 2, lum); if (!ferme) etoiles(g, w, sol * .8, lum.nuit, gr);
-  graduations(g, w, y, 12, [1000, 2000, 3000, 5000, 7000, 10000], lum);
+  graduations(g, w, y, 12, [1000, 2000, 3000, 5000, 7000, 10000], lum, true, false);
   for (const a of [1000, 2000, 3000, 5000, 7000, 10000]) P.reserver(8, y(a) - 7, 40, 14);
   // Horizon réel : chaque tranche de distance s'efface avec la visibilité
   const vis = visMin(etat), v = vis === null ? 40 : vis >= 9999 ? 45 : vis / 1000;
@@ -70,6 +70,7 @@ export function sceneTerrain(k, { terrain, e, t, pano, haut = 78 }, ech) {
     if (etat.vent) { const v = etat.vent; pied(v.calme ? '00000KT' : `${v.dir === 'VRB' ? 'VRB' : v.dir === null ? '///' : String(v.dir).padStart(3, '0')}${String(v.kt).padStart(2, '0')}${v.rafale ? `G${v.rafale}` : ''}KT`, w - 14, h - 15, 'right'); if (v.variation) pied(v.variation.map((x) => String(x).padStart(3, '0')).join('V'), w - 14, h - 34, 'right'); }
     if (etat.rvr?.length) etat.rvr.slice(0, 3).forEach((r, i) => pied(`R${r.piste}/${r.m ?? '////'}`, w * .5, h - 15 - i * 19, 'center'));
   }
+  graduations(g, w, y, 12, [1000, 2000, 3000, 5000, 7000, 10000], lum, false, true, P);
   const vent = etat?.vent, cote = vent && typeof vent.dir === 'number' ? Math.sin((vent.dir + 180 - az) * RAD) : .8, ts = orage(etat);
   return { pret, bouge: !!(p || ts || (vent && vent.kt > 2)) && !e?.perime, animer(g, s) {
     if (p && !e.perime) gouttes(g, -10, w + 10, yp - 3, () => sol + 4, p, s, lum, vent ? cote * Math.min(.5, vent.kt / 60) * -1 : .1, gr);

@@ -177,7 +177,7 @@ function coupe() {
   c.sat = demo === '1' ? null : t <= maint ? satellite(t, coupe) : null;
   vueCoupe ??= creerVue($('#dessin'), $('#mouvant'), (ech) => {
     const c = S.coupe, t = actuelle(); if (!c) return null;
-    c.vue = dessinerCoupe($('#dessin'), { trajet: c.trajet, sol: solCoupe(c), modele: c.modele, sat: c.sat, t, etats: S.trajet.map((a) => ({ terrain: a, etat: etatA(a.oaci, t, maint) })) }, ech);
+    c.vue = dessinerCoupe($('#dessin'), { trajet: c.trajet, sol: solCoupe(c), modele: c.modele, sat: c.sat, t, futur: t > maint, etats: S.trajet.map((a) => ({ terrain: a, etat: etatA(a.oaci, t, maint) })) }, ech);
     viser(); return c.vue;
   });
   vueCoupe.demander();
@@ -207,7 +207,7 @@ function decoderColle() {
 const lien = (u, s) => `<a href="${u}" target="_blank" rel="noopener">${s}</a>`;
 function sources() {
   $('#sources').innerHTML = ['metar', 'taf', 'sigmet'].map((f) => { const e = etatSource(f, maint); return `<h2>${f.toUpperCase()} ${e.mot ? tag(e.mot, 'alerte') : ''}</h2><p>${e.age === null ? '' : `${hhmm(base[f].maj * 1000)} UTC · ${duree(e.age)} · `}${lien('https://aviationweather.gov/', 'NOAA, Aviation Weather Center')}</p>`; }).join('')
-    + `<h2>SAT</h2><p>${lien('https://view.eumetsat.int/', 'EUMETSAT')}</p>
+    + `<h2>SAT</h2><p>${lien('https://view.eumetsat.int/', '© EUMETSAT' + ` ${new Date().getUTCFullYear()}`)}</p>
     ${radarConnu() ? '<h2>Pluie</h2><p>Météo-France</p>' : ''}<h2>MODÈLE</h2><p>${lien('https://open-meteo.com/', 'Weather data by Open-Meteo.com')} · ${lien('https://creativecommons.org/licenses/by/4.0/', 'CC BY 4.0')}</p>
     <h2>Relief</h2><p>${lien('https://github.com/tilezen/joerd/blob/master/docs/attribution.md', 'Terrain Tiles : ArcticDEM, SRTM, GMTED2010, ETOPO1, EU-DEM (Copernicus) et autres')}</p>
     <h2>Fond, terrains</h2><p>${lien('https://www.naturalearthdata.com/', 'Natural Earth')} · ${lien('https://ourairports.com/data/', 'OurAirports')}</p>

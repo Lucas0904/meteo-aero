@@ -1,6 +1,7 @@
 // Carte : fond discret, aérodromes, zones SIGMET. Tout est dessiné à partir de l'heure du curseur.
 import * as L from '../vendor/leaflet/leaflet-src.esm.js';
 import { barbe } from './barbe.js';
+import { categorie } from './decodeur.js';
 import { sigmetsA } from './donnees.js';
 import { codePlafond, disque } from './mini.js';
 import { enAttente, limiter } from './nuages.js';
@@ -70,7 +71,8 @@ export function creerCarte(noeud, terrains, { toucher, sigmet, bouger }) {
     for (const { a, p, n, e, r: q, k } of vus) {
       if (q) {
         if (k) g.drawImage(k, p.x - q, p.y - q, 2 * q, 2 * q); else { g.beginPath(); g.arc(p.x, p.y, q, 0, 7); g.fillStyle = '#9fb4c4'; g.fill(); }
-        g.beginPath(); g.arc(p.x, p.y, q, 0, 7); g.lineWidth = 3.5; g.strokeStyle = COULEURS[n]; g.stroke();
+        g.beginPath(); g.arc(p.x, p.y, q, 0, 7); g.lineWidth = 3.5; const fond = categorie(e.etat).niveau, pire = Math.max(n, ...[...e.transitions, ...e.temporaires].map((x) => categorie(x.etat).niveau ?? -1)); g.strokeStyle = COULEURS[fond ?? n]; g.stroke();
+        if (pire > (fond ?? n)) { const s = 2 * Math.PI * q / 16; g.setLineDash([s, s]); g.strokeStyle = COULEURS[pire]; g.stroke(); g.setLineDash([]); }  // BECMG, TEMPO, PROB
         g.beginPath(); g.arc(p.x, p.y, q + 2.3, 0, 7); g.lineWidth = 1.2; g.strokeStyle = '#fff'; g.stroke();
         if (a.oaci === etat.choisi) { g.beginPath(); g.arc(p.x, p.y, q + 5, 0, 7); g.lineWidth = 2.5; g.strokeStyle = '#13263a'; g.stroke(); }
         continue;

@@ -3,7 +3,7 @@ import { COUVERTURE } from './nuages.js';
 import { POLICE, Placeur, brume, ciel, echelle, eclair, encre, etoiles, force, gouttes, graduations, manche, orage, poser, precipitation, toile, voile } from './dessin.js';
 import { couches, km } from './donnees.js';
 import { lumiere } from './lumiere.js';
-import { isotherme, profils, valeur } from './modele.js';
+import { isotherme, octas, profils, valeur } from './modele.js';
 import { visMin } from './terrain.js';
 import { barbe } from './barbe.js';
 
@@ -32,7 +32,7 @@ export function etendues(vue, trajet, d0, d1, pas = 1.5) {
 }
 const groupeVent = (v) => (!v ? '' : v.calme ? '00000KT' : `${v.dir === 'VRB' ? 'VRB' : v.dir === null ? '///' : String(v.dir).padStart(3, '0')}${String(v.kt).padStart(2, '0')}${v.rafale ? `G${v.rafale}` : ''}KT`);
 
-export function dessinerCoupe(k, { trajet, sol: S, etats, t, sat, modele }, ech) {
+export function dessinerCoupe(k, { trajet, sol: S, etats, t, sat, modele, futur }, ech) {
   const { g, w, h } = toile(k), q = repere(w, h, trajet), { y, sol } = q, m = trajet.point(trajet.total / 2), a = trajet.points[0], b = trajet.points.at(-1);
   const cap = Math.atan2((b.lon - a.lon) * Math.cos(m.lat * RAD), b.lat - a.lat) / RAD, lum = lumiere(t, m.lat, m.lon, cap - 90), enc = encre(lum), P = new Placeur(g, w, h), Z = zones(q, trajet, w);
   let pret = true; const nuit = lum.nuit > .5, d0 = q.d(0), d1 = q.d(w);
@@ -68,6 +68,25 @@ export function dessinerCoupe(k, { trajet, sol: S, etats, t, sat, modele }, ech)
       for (const [p, r] of trous) { pret = poser(g, { couv: 'OVC', w: r - p + 24, ep, graine: 80 + i }, p - 12, y(bs), lum, ech, .5) && pret; if (top && r - p > 60) notes.push([`SAT TOP ${String(top / 100).padStart(3, '0')}`, p, r, y(bs) - ep * .5]); }
     }
   }
+  // À venir : couches du modèle entre les terrains, en transparence
+  if (futur && plein) {
+    const bandes = [], pas = 24;
+    for (let x = 0; x < w; x += pas) {
+      if (Z.some(([u, v]) => x + pas > u && x < v)) continue;
+      let c = null; const bas = Math.ceil((altSol(x) + 300) / 250) * 250;
+      for (let f = bas; f <= MAX + 250; f += 250) {
+        const n = f <= MAX ? valeur(cols, modele.points, Math.max(0, Math.min(trajet.total, q.d(x + pas / 2))), f)?.nuage ?? 0 : 0;
+        if (n >= 32) { c ||= { x0: x, x1: x + pas, bas: f, n }; c.haut = f + 250; c.n = Math.max(c.n, n); } else if (c) { bandes.push(c); c = null; }
+      }
+    }
+    const L = []; for (const c of bandes) { const o = L.find((b) => b.x1 === c.x0 && octas(b.n) === octas(c.n) && Math.abs(y(b.b1) - y(c.bas)) < 14 && b.x1 - b.x0 < 360); if (o) { o.x1 = c.x1; o.b1 = c.bas; o.b.push(c.bas); o.h.push(c.haut); } else L.push({ ...c, b1: c.bas, b: [c.bas], h: [c.haut] }); }
+    const moy = (l) => l.reduce((a, b) => a + b, 0) / l.length;
+    for (const [i, b] of L.entries()) {
+      if (b.x1 - b.x0 < pas * 2) continue;
+      const yb = y(moy(b.b)), ep = Math.round(Math.max(18, Math.min(90, yb - y(moy(b.h)))) / 6) * 6, k = octas(b.n); pret = poser(g, { couv: k, w: b.x1 - b.x0, ep, graine: 90 + i }, b.x0, yb, lum, ech, .5) && pret;
+      if (b.x1 - b.x0 > 90) notes.push([`MODÈLE ${k}`, Math.max(0, b.x0), Math.min(w, b.x1), yb - ep * .45]);
+    }
+  }
   // Relief
   if (S) {
     g.beginPath(); g.moveTo(0, h); for (let x = 0; x <= w; x += 1) g.lineTo(x, ySol(x)); g.lineTo(w, h); g.closePath();
@@ -101,7 +120,6 @@ export function dessinerCoupe(k, { trajet, sol: S, etats, t, sat, modele }, ech)
     if (!E || E.perime) P.ecrire(E ? 'PÉRIMÉ' : 'INDISPO', [[M, y(el + 2500)], [M, y(el + 2500) - 26], [M, y(el + 2500) + 26]], { t: 12, gras: 1, halo: enc.ombre });
     for (const c of couches(e)) if (c.ft === null) noms.push([c.code, xa, xb, y(el + 6000), 0, false]);
   });
-  graduations(g, w, y, 10, G, lum, false, true, P);
   // Pied
   g.textAlign = 'center'; g.textBaseline = 'middle';
   etats.forEach(({ terrain, etat: E }, i) => { P.ecrire(terrain.oaci, [[X[i], h - 40], [X[i] - 20, h - 40], [X[i] + 20, h - 40]], { t: 15, gras: 1 }); P.ecrire(groupeVent(E?.perime ? null : E?.etat.vent), [[X[i], h - 20], [X[i] - 14, h - 20], [X[i] + 14, h - 20]], { t: 11.5, c: '#cfdde0' }); });
@@ -115,5 +133,6 @@ export function dessinerCoupe(k, { trajet, sol: S, etats, t, sat, modele }, ech)
   }
   P.ecrire('0 °C MODÈLE', [...iso0.filter((e, i) => i > 0), ...iso0.map(([x, v]) => [x, v + 28])], { t: 11, halo: enc.ombre });
   for (const [s, xa, xb, y0] of notes) P.ecrire(s, [.5, .3, .7, .15, .85].map((f) => [xa + (xb - xa) * f, y0]), { t: 11, halo: enc.ombre });
+  graduations(g, w, y, 10, G, lum, false, true, P);
   return { pret, q, cols: plein ? cols : null, altSol, bouge: anim.length > 0, animer(c, s) { for (const f of anim) f(c, s); } };
 }
