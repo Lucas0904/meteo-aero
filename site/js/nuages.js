@@ -19,16 +19,19 @@ float env(vec3 p){
     float d=-1.;for(int i=0;i<5;i++){float t=float(i)/4.,R=min(W*.42,H*.5)*mix(1.,.62,t)*(.92+.16*sin(g*40.+t*11.));
       vec3 c=vec3(W*.5+W*.09*sin(g*23.+t*7.),mix(R*.35,H-R*.95,t),R*.25*cos(g*9.+t*5.));d=max(d,(1.-length(p-c)/R)*R/W*3.2);}
     return d;}
-  if(G==3){ // CB : tour évasée sous l'enclume
-    float u=p.y/H,R=W*.17*(1.+.13*sin(u*8.+g*7.)+.10*sin(u*17.+g*3.)+.9*smoothstep(.62,.95,u)+.25*smoothstep(.22,0.,u));
-    float cx=W*(.5+.035*sin(u*5.+g*3.)),d=1.-length(vec2(p.x-cx,p.z))/R;d-=smoothstep(.86,1.02,u)*2.;
-    float dx=(p.x-W*.54)/(W*.43),r=length(vec2(dx,p.z/(W*.32))),ep=.055*(1.-r*r*.8)+.012;
-    float en=min((1.-r)*1.6,1.-abs(u-.90-.012*r)/ep);
-    return max(d,en*.55);}
+  if(G==3){ // CB : socle large, bourgeons empilés, enclume nette étalée sous le vent
+    float u=p.y/H,d=1.-length(vec3((p.x-W*.5)/(W*.46),(p.y-H*.03)/(H*.10+W*.05),p.z/(W*.34)));
+    for(int i=0;i<10;i++){float t=float(i)/9.,s=g*37.+float(i)*2.4,R=W*mix(.34,.195,pow(t,.55))*(.92+.2*sin(s*1.7));
+      vec3 c=vec3(W*(.5+.10*(1.-.4*t)*sin(s)),H*(.07+.75*t),W*.10*cos(s*1.3));
+      d=max(d,1.-length((p-c)*vec3(1.,min(1.,W*.34/H*3.),1.))/R);}
+    d-=smoothstep(.88,1.,u)*2.;
+    float dx=(p.x-W*.53)/(W*.47),r=length(vec2(dx,p.z/(W*.36))),ep=W*(.085*(1.-r*r*.72)),cy=H*.955-W*.085+W*.02*r;
+    float en=min((1.-r)*2.6,1.25-abs(p.y-cy)/max(ep,.001)*1.1);
+    return max(d*1.15,en*.8);}
   return max(cel(cA,p),cel(cB,p));}
 float dens(vec3 p,bool fin){
   if(p.y<-.06)return 0.;
-  float e=env(p);if(e<(G==3?-.2:G==2?-.4:-.55))return 0.;
+  float e=env(p);if(e<(G==3?-.35:G==2?-.4:-.55))return 0.;
   float ec=G>1?.5:1.;vec3 q=p*ec*vec3(1.,1.12,1.);q+=vec3(g*31.,g*17.,g*5.);
   float gros=texture(N,q*.13).r,moy=texture(N,q*.29+.37).g;
   float d=e*1.25+(gros-.52)*(G==1?.9:G==3?.45:.7)+(moy-.45)*(G>1?1.05:.62);

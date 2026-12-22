@@ -48,6 +48,11 @@ export function fleche(g, x, y, cap, texte, leger, long = 34) {
   const boite = [Math.min(x, X, tx - w / 2) - 3, Math.min(y, Y, ty - 7) - 3, Math.max(x, X, tx + w / 2) - Math.min(x, X, tx - w / 2) + 6, Math.max(y, Y, ty + 7) - Math.min(y, Y, ty - 7) + 6];
   return { boite, texte, x: tx, y: ty };
 }
+/** Éclair, centré. */
+export function foudre(g, x, y, k = 1) {
+  g.save(); g.translate(x, y); g.scale(k, k); g.beginPath(); [[1.5, -8], [-4.5, 1], [-.6, 1], [-2, 8], [4.5, -2], [.6, -2]].forEach((p, i) => g[i ? 'lineTo' : 'moveTo'](...p)); g.closePath();
+  g.lineJoin = 'round'; g.lineWidth = 2.6; g.strokeStyle = '#3a2a00'; g.stroke(); g.fillStyle = '#ffd21f'; g.fill(); g.restore();
+}
 export function vitesse(g, { texte, x, y }) {
   g.save(); g.font = '700 12px B612'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineWidth = 4; g.strokeStyle = '#fbfcfaf0'; g.strokeText(texte, x, y); g.fillStyle = '#13263a'; g.fillText(texte, x, y); g.restore();
 }

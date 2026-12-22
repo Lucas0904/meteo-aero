@@ -6,7 +6,7 @@ import { lumiere } from './lumiere.js';
 import { isotherme, octas, profils, valeur } from './modele.js';
 import { visMin } from './terrain.js';
 import { barbe } from './barbe.js';
-import { front as dessinerFront, largeurSigne, signe } from './signes.js';
+import { foudre, front as dessinerFront, largeurSigne, signe } from './signes.js';
 import { enPieds, trancheDanger } from './temsi.js';
 
 const RAD = Math.PI / 180, MAX = 12000, PIED = 58, HAUT = 50, EP = { FEW: 24, SCT: 32, BKN: 42, OVC: 48, VV: 48 };
@@ -34,7 +34,7 @@ export function etendues(vue, trajet, d0, d1, pas = 1.5) {
 }
 const groupeVent = (v) => (!v ? '' : v.calme ? '00000KT' : `${v.dir === 'VRB' ? 'VRB' : v.dir === null ? '///' : String(v.dir).padStart(3, '0')}${String(v.kt).padStart(2, '0')}${v.rafale ? `G${v.rafale}` : ''}KT`);
 
-export function dessinerCoupe(k, { trajet, sol: S, etats, t, sat, modele, futur, temsi }, ech) {
+export function dessinerCoupe(k, { trajet, sol: S, etats, t, sat, modele, futur, temsi, orages }, ech) {
   const { g, w, h } = toile(k), q = repere(w, h, trajet), { y, sol } = q, m = trajet.point(trajet.total / 2), a = trajet.points[0], b = trajet.points.at(-1);
   const cap = Math.atan2((b.lon - a.lon) * Math.cos(m.lat * RAD), b.lat - a.lat) / RAD, lum = lumiere(t, m.lat, m.lon, cap - 90), enc = encre(lum), P = new Placeur(g, w, h), Z = zones(q, trajet, w);
   let pret = true; const nuit = lum.nuit > .5, d0 = q.d(0), d1 = q.d(w);
@@ -50,7 +50,6 @@ export function dessinerCoupe(k, { trajet, sol: S, etats, t, sat, modele, futur,
     const iso = isotherme(cols, 0); g.save(); g.strokeStyle = nuit ? '#8fd0ff' : '#0b4f9e'; g.lineWidth = 1.5; g.setLineDash([9, 5]); 
     for (let i = 1; i < iso.length; i++) for (const f of iso[i - 1]) { const n = [...iso[i]].sort((u, v) => Math.abs(u - f) - Math.abs(v - f))[0]; if (n === undefined || Math.abs(n - f) > 3500) continue; g.beginPath(); const a0 = q.x(modele.points[i - 1]), a1 = q.x(modele.points[i]); g.moveTo(a0, y(f)); g.lineTo(a1, y(n)); g.stroke(); for (let x = a0; x < a1; x += 12) P.bloquer(x, y(f) + (y(n) - y(f)) * (x - a0) / (a1 - a0) - 3, 12, 6); if (f < MAX) for (const k of [.1, .5, .9]) iso0.push([a0 + (a1 - a0) * k, y(f) + (y(n) - y(f)) * k - 14]); }
     g.restore();
-    if (w > 760) for (const f of [2000, 5000, 9000]) for (let x = q.marge + 60; x < w - 60; x += 150) { const v = valeur(cols, modele.points, q.d(x), f); if (v && v.kt !== null && f > altSol(x) + 800) barbe(g, x, y(f), v.dir, v.kt, 17, '#ffffff8c'); }
   }
   // Satellite : entre les terrains seulement pour les couches basses, partout pour les couches hautes
   const notes = [];
@@ -111,14 +110,14 @@ export function dessinerCoupe(k, { trajet, sol: S, etats, t, sat, modele, futur,
     g.strokeStyle = nuit ? '#b4d0e24d' : '#ffffff66'; g.lineWidth = 1; g.beginPath(); for (let x = 0; x <= w; x += 1) g.lineTo(x, ySol(x)); g.stroke();
   } else { g.fillStyle = lum.relief[2]; g.fillRect(0, sol, w, h - sol); }
   // Terrains
-  const noms = [], anim = [], X = trajet.etapes.map(q.x);
+  const nuages = [], noms = [], anim = [], X = trajet.etapes.map(q.x);
   etats.forEach(({ terrain, etat: E }, i) => {
     const e = E?.perime ? null : E?.etat, [xa, xb] = Z[i], el = terrain.altitude ?? 0, l = couches(e).filter((c) => c.ft !== null), gr = i * 7 + 3, p = precipitation(e?.temps), pl = l.filter((c) => COUVERTURE[c.couv] > .6).map((c) => c.ft), y0 = y(el + (pl.length ? Math.min(...pl) : l.length ? Math.min(...l.map((c) => c.ft)) : 4000)), ys = y(el);
     P.bloquer(X[i] - 14, ys - 30, 44, 32);
     [...l].reverse().forEach((c, j) => {
       const ep = EP[c.couv] || 36, yb = Math.max(ep + 16, y(el + c.ft)), L = Math.max(ep * 1.3, xb - xa + (COUVERTURE[c.couv] === 1 ? 20 : -6)), x0 = (xa + xb) / 2 - L / 2;
-      if (c.genre) { const cb = c.genre === 'CB', W2 = Math.min(cb ? 190 : 84, (xb - xa) * (cb ? 1.25 : .7)), H2 = cb ? yb - HAUT * .5 : (yb - HAUT) * .5; pret = poser(g, { genre: c.genre, w: Math.round(W2 / 8) * 8, ep: Math.round(Math.max(50, H2) / 8) * 8, graine: gr + j }, X[i] - W2 / 2, yb, lum, ech) && pret; }
-      pret = poser(g, { couv: c.couv, w: L, ep, graine: gr + j }, x0, yb, lum, ech, .97) && pret; noms.push([c.code, xa, xb, yb, ep, COUVERTURE[c.couv] > .6, amasDe({ couv: c.couv, w: L, ep, graine: gr + j }).map((a) => ({ ...a, x: a.x + x0 }))]);
+      if (c.genre) { const cb = c.genre === 'CB', H2 = cb ? yb - HAUT * .5 : (yb - HAUT) * .5, W2 = cb ? Math.max(120, Math.min(290, H2 * .66, w * .42)) : Math.min(84, (xb - xa) * .7); pret = poser(g, { genre: c.genre, w: Math.round(W2 / 8) * 8, ep: Math.round(Math.max(50, H2) / 8) * 8, graine: gr + j }, X[i] - W2 / 2, yb, lum, ech) && pret; nuages.push([X[i] - W2 / 2, X[i] + W2 / 2, yb - H2, yb]); }
+      pret = poser(g, { couv: c.couv, w: L, ep, graine: gr + j }, x0, yb, lum, ech, .97) && pret; nuages.push([x0, x0 + L, yb - ep, yb]); noms.push([c.code, xa, xb, yb, ep, COUVERTURE[c.couv] > .6, amasDe({ couv: c.couv, w: L, ep, graine: gr + j }).map((a) => ({ ...a, x: a.x + x0 }))]);
     });
     for (const x of [...(E?.transitions || []), ...(E?.temporaires || [])]) for (const c of couches(x.section.etat)) {
       if (c.ft === null) continue; const ep = EP[c.couv] || 36, yb = Math.max(ep + 16, y(el + c.ft)); pret = poser(g, { couv: c.couv, w: Math.max(ep * 1.3, xb - xa - 6), ep, graine: gr + 5 }, xa + 3, yb, lum, ech, .42) && pret;
@@ -132,11 +131,19 @@ export function dessinerCoupe(k, { trajet, sol: S, etats, t, sat, modele, futur,
     g.fillStyle = '#fff'; g.fillRect(X[i] - 11, ys - 1, 22, 2.5);
     const V = e?.vent; if (V) { const n = i < X.length - 1 ? i : i - 1, A = etats[n].terrain, B = etats[n + 1].terrain, c = Math.atan2((B.lon - A.lon) * Math.cos(A.lat * RAD), B.lat - A.lat), cote = typeof V.dir === 'number' ? Math.cos((V.dir + 180) * RAD - c) : .8; anim.push((k2, s) => manche(k2, X[i] + 15, ys, cote, V.calme ? 0 : V.kt, 26, s + i)); }
     const temps = (e?.temps || []).map((n) => n.code).join(' '), z = [v !== null && v < 9000 ? km(v) : '', temps].filter(Boolean).join(' '), M = (xa + xb) / 2;
-    if (z) noms.push([z, xa, xb, null, ys]);
+    if (z) noms.push([z, xa, xb, null, ys, l.some((c) => y(el + c.ft) > ys - 64)]);
     if (e && !couches(e).length) noms.push([e.cavok ? 'CAVOK' : e.ciel || 'NON LU', xa, xb, y(el + 3000), 0, false]);
     if (!E || E.perime) P.ecrire(E ? 'PÉRIMÉ' : 'INDISPO', [[M, y(el + 2500)], [M, y(el + 2500) - 26], [M, y(el + 2500) + 26]], { t: 12, gras: 1, halo: enc.ombre });
     for (const c of couches(e)) if (c.ft === null) noms.push([c.code, xa, xb, y(el + 6000), 0, false]);
   });
+  // Orages observés : largeur des cellules RDT coupées (le sommet est au-dessus du cadre), éclairs LI le long de la route
+  const hautes = [];
+  for (const { c, d0: a, d1: b } of orages?.cellules || []) {
+    const m = (q.x(a) + q.x(b)) / 2, l = Math.max(10, q.x(b) - q.x(a)) / 2, yh = HAUT - 24; g.save(); g.strokeStyle = '#ff9a5c'; g.lineWidth = 3; g.beginPath(); g.moveTo(m - l, yh); g.lineTo(m + l, yh); g.stroke();
+    g.lineWidth = 1.2; g.globalAlpha = .75; g.setLineDash(c.phase === 'EN DISSIPATION' ? [3, 5] : [10, 4]); g.beginPath(); for (const x of [m - l, m + l]) { g.moveTo(x, yh); g.lineTo(x, ySol(x)); } g.stroke(); g.restore(); P.bloquer(m - l, yh - 3, 2 * l, 6);
+    hautes.push([`CB RDT${c.fl ? ` FL${c.fl}` : ''}`, [[m, yh - 12], [m, yh + 13], [m - 40, yh - 12], [m + 40, yh - 12]]]);
+  }
+  let xf = -99; for (const f of [...(orages?.foyers || [])]) { const x = q.x(f.d); if (x - xf < 24) continue; xf = x; const v = ySol(x) - 74; foudre(g, x, v, 1.15); P.bloquer(x - 8, v - 11, 16, 22); }
   // TEMSI : isotherme écrit, limites des zones traversées, fronts coupés
   const signes = [], frontieres = [];
   if (temsi?.heure) {
@@ -159,12 +166,14 @@ export function dessinerCoupe(k, { trajet, sol: S, etats, t, sat, modele, futur,
   // Pied
   g.textAlign = 'center'; g.textBaseline = 'middle';
   etats.forEach(({ terrain, etat: E }, i) => { P.ecrire(terrain.oaci, [[X[i], h - 40], [X[i] - 20, h - 40], [X[i] + 20, h - 40]], { t: 15, gras: 1 }); P.ecrire(groupeVent(E?.perime ? null : E?.etat.vent), [[X[i], h - 20], [X[i] - 14, h - 20], [X[i] + 14, h - 20]], { t: 11.5, c: '#cfdde0' }); });
-  // Codes, une fois par couche
+  for (const [s, l] of hautes) P.ecrire(s, l, { t: 11, gras: 1, c: '#ffd9c2', halo: enc.ombre });
+  // Codes, une fois par couche ; la visibilité passe après, et sous le terrain si un nuage est au ras du sol
+  noms.sort((a, b) => (a[3] === null) - (b[3] === null));
   for (const [s, xa, xb, yb, ep, clair, amas] of noms) {
     const A = Math.max(4, xa), B = Math.min(w - 4, xb), c = [];
-    if (yb === null) { for (const y1 of [ep - 44, ep - 60, ep + 16, ep - 76, ep + 32, ep - 92]) for (const f of [.3, .7, .5, .9, .1]) c.push([A + (B - A) * f, y1]); P.ecrire(s, c, { t: 12, halo: enc.ombre }); continue; }
+    if (yb === null) { for (const y1 of clair ? [ep + 16, ep + 32, ep - 44, ep - 60] : [ep - 44, ep - 60, ep + 16, ep - 76, ep + 32, ep - 92]) for (const f of [.3, .7, .5, .9, .1]) c.push([A + (B - A) * f, y1]); P.ecrire(s, c, { t: 12, halo: enc.ombre }); continue; }
     for (const a of amas || []) { if (a.l > 62) c.push([a.x, yb - a.h * .4]); c.push([a.x, yb + 10], [a.x, yb - a.h - 8]); }
-    for (const y1 of [yb - ep * .36, yb + 10, yb - ep - 7, yb + 25, yb - ep - 21]) for (const f of [.5, .35, .65, .2, .8, .95, .05]) c.push([A + (B - A) * f, y1]);
+    for (const y1 of [yb - ep * .36, yb + 10, yb - ep - 7, yb + 25, yb - ep - 21]) for (const f of [.5, .35, .65, .2, .8, .95, .05]) c.push([A + (B - A) * f, y1], ...(clair && y1 === yb - ep * .36 && f === .5 ? [[A + (B - A) * .5, yb - ep * .62], [A + (B - A) * .35, yb - ep * .62], [A + (B - A) * .65, yb - ep * .62]] : []));
     for (const f of [0, 1]) c.push([A + (B - A) * f, yb - ep * .36]);
     P.ecrire(s, c, { t: 12, c: enc.clair, halo: clair ? (nuit ? '#1b2a38c0' : '#3a566ac0') : enc.ombre });
   }
@@ -177,6 +186,11 @@ export function dessinerCoupe(k, { trajet, sol: S, etats, t, sat, modele, futur,
   if (temsi?.etiquette) P.ecrire(temsi.etiquette[0], temsi.etiquette[1], { t: 11, halo: enc.ombre });
   P.ecrire('0 °C MODÈLE', [...iso0.filter((e, i) => i > 0), ...iso0.map(([x, v]) => [x, v + 28])], { t: 11, halo: enc.ombre });
   for (const [s, xa, xb, y0] of notes) P.ecrire(s, [.5, .3, .7, .15, .85].map((f) => [xa + (xb - xa) * f, y0]), { t: 11, halo: enc.ombre });
+  // Vents du modèle : là où ni nuage dessiné ni étiquette ne les gêne
+  if (plein && w > 760) for (const f of [2000, 5000, 9000]) for (let x = q.marge + 60; x < w - 60; x += 150) {
+    const v = valeur(cols, modele.points, q.d(x), f), Y = y(f); if (!v || v.kt === null || f <= altSol(x) + 800 || P.touche(x - 19, Y - 19, 38, 38) || nuages.some(([a, b, c, d]) => x + 14 > a && x - 14 < b && Y + 14 > c && Y - 14 < d)) continue;
+    barbe(g, x, Y, v.dir, v.kt, 17, '#ffffff8c');
+  }
   graduations(g, w, y, 10, G, lum, false, true, P);
   return { pret, q, cols: plein ? cols : null, altSol, bouge: anim.length > 0, animer(c, s) { for (const f of anim) f(c, s); } };
 }

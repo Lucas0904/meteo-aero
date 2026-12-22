@@ -4,6 +4,7 @@ import { COULEURS, creerCarte } from './carte.js';
 import { dessinerCoupe, repere } from './coupe.js';
 import { soleil } from './lumiere.js';
 import { Quota, colonnes, distance, isotherme0, octas, route, valeur } from './modele.js';
+import { eclairsDans, orages, oragesRoute } from './orages.js';
 import { creerPosition, gisement } from './position.js';
 import { chargerRadar, imageRadar, radarConnu } from './radar.js';
 import { altitude, panorama, preparer } from './relief.js';
@@ -18,9 +19,10 @@ const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 const AVANT = 6 * H, APRES = 24 * H, PAS = 10 * MIN;
 const demo = new URLSearchParams(location.search).get('demo');
-const S = { t: Date.now(), suivi: true, choisi: null, danger: null, proches: false, trajet: [], coupe: null };
+const rejeu = demo === 'orage' ? Date.UTC(2026, 6, 15, 15, 20) : 0, fabrique = demo === '1' || !!rejeu, horloge = () => rejeu || Date.now();
+const S = { t: horloge(), suivi: true, choisi: null, danger: null, proches: false, trajet: [], coupe: null };
 const JOURS = ['DIM', 'LUN', 'MAR', 'MER', 'JEU', 'VEN', 'SAM'];
-let terrains = [], parCode = new Map(), carte = null, pageTemsi = null, gps = null, maint = Date.now();
+let terrains = [], parCode = new Map(), carte = null, pageTemsi = null, gps = null, maint = horloge();
 
 /* ---------- Heure ---------- */
 const actuelle = () => (S.suivi ? maint : S.t);
@@ -101,7 +103,7 @@ function fiche() {
   if (cle !== ouverte) { vues.forEach((v) => v.fermer()); vues = []; ouverte = cle; brut = ''; if (cle) ouvrirTerrain(f, parCode.get(cle)); }
   if (!ouvert) return;
   if (cle) return majTerrain(t);
-  f.innerHTML = S.danger ? `<div class="fiche-tete"><h2>Dangers</h2>${FERMER}</div>${S.danger.zones.map((z) => htmlZone(z, S.danger.carte)).join('')}${S.danger.sigmets.map(htmlSigmet).join('')}` : htmlProches(t);
+  f.innerHTML = S.danger ? `<div class="fiche-tete"><h2>Dangers</h2>${FERMER}</div>${S.danger.cellules.map((c) => htmlCellule(c, S.danger.orages)).join('')}${S.danger.zones.map((z) => htmlZone(z, S.danger.carte)).join('')}${S.danger.sigmets.map(htmlSigmet).join('')}` : htmlProches(t);
   f.scrollTop = haut;
 }
 const panos = new Map();
@@ -130,6 +132,13 @@ function majTerrain(t) {
 function htmlZone(z, c) {
   const tr = trancheDanger(z), mal = [z.nl && tr !== 'NON LU' ? tag('NON LU', 'alerte') : '', !z.contour && z.polys.length ? tag('CONTOUR NON LU', 'alerte') : ''].join(' ');
   return `<div class="section zone">${imageSigne(z)}<div><b>${esc(nomDanger(z))}</b> ${tr ? tag(tr, tr === 'NON LU' ? 'alerte' : '') : ''} ${mal}${z.vent ? `<br>SFC ${z.vent} kt` : ''}<br>TEMSI ${hhmm(c.t)}</div>${c.image && z.extrait ? `<button type="button" data-extrait="${z.extrait.join()}">Carte</button>` : ''}</div>`;
+}
+const MOTS = { rdt: 'RDT', li: 'LI' };
+/** Heure de chaque source d'orages ; NIL quand l'image est là et vide. */
+const tagsOrages = (o) => Object.keys(MOTS).filter((k) => o?.[k]).map((k) => { const v = o[k]; return v.etat === 'ok' ? tag(`${MOTS[k]} ${hhmm(v.quand)}${(k === 'rdt' ? v.cellules : v.foyers).length ? '' : ' NIL'}`) : v.etat === 'attente' ? tag(`${MOTS[k]} …`) : tag(`${MOTS[k]} INDISPO`, 'alerte'); });
+function htmlCellule(c, o) {
+  const n = eclairsDans(c, o.li);
+  return `<div class="section"><b>CB RDT</b> ${c.fl ? tag(`TOP FL${c.fl}`) : ''} ${c.phase || ''}<br>${[c.cap && c.kt ? `→ ${String(c.cap).padStart(3, '0')}° ${c.kt} kt` : '', c.duree ? `${duree(c.duree * MIN)}` : ''].filter(Boolean).join(' · ')}<br>RDT ${hhmm(o.rdt.quand)}${n === null ? '' : ` · LI ${hhmm(o.li.quand)} ${n ? `${n >= 20 ? '20+' : n} éclairs/5 min` : 'NIL'}`}</div>`;
 }
 function htmlSigmet(s) {
   return `<div class="section"><b>SIGMET ${esc(nomSigmet(s))}</b> ${tag(trancheSigmet(s))}<br>${esc(s.fir || '')} ${esc(s.numero || '')} · ${hhmm(s.debut * 1000)} – ${hhmm(s.fin * 1000)}${s.vers && s.kt ? ` · ${esc(s.vers)} ${s.kt} kt` : ''}${s.evol ? ` · ${esc(s.evol)}` : ''}<details><summary>Brut</summary><pre>${esc(s.brut)}</pre></details></div>`;
@@ -187,10 +196,11 @@ function coupe() {
   const c = S.coupe, t = actuelle();
   $('#toile').hidden = !c;
   if (!c) return;
+  const o = demo === '1' ? null : orages(t, maint, coupe); c.orages = o;
   c.sat = demo === '1' ? null : t <= maint ? satellite(t, coupe) : null;
   vueCoupe ??= creerVue($('#dessin'), $('#mouvant'), (ech) => {
     const c = S.coupe, t = actuelle(); if (!c) return null;
-    c.vue = dessinerCoupe($('#dessin'), { trajet: c.trajet, sol: solCoupe(c), modele: c.modele, sat: c.sat, t, futur: t > maint, temsi: surRoute(c.trajet, t), etats: S.trajet.map((a) => ({ terrain: a, etat: etatA(a.oaci, t, maint) })) }, ech);
+    c.vue = dessinerCoupe($('#dessin'), { trajet: c.trajet, sol: solCoupe(c), modele: c.modele, sat: c.sat, t, futur: t > maint, temsi: surRoute(c.trajet, t), orages: oragesRoute(c.orages, c.trajet), etats: S.trajet.map((a) => ({ terrain: a, etat: etatA(a.oaci, t, maint) })) }, ech);
     viser(); return c.vue;
   });
   vueCoupe.demander();
@@ -202,7 +212,7 @@ function viser() {
   const sat = demo === '1' || t > maint ? '' : c.sat?.etat === 'ok' ? tag(`SAT ${hhmm(c.sat.quand)}`) : c.sat?.etat === 'attente' ? tag('SAT …') : tag('SAT INDISPO', 'alerte');
   const src = [...new Set(S.trajet.map((a) => etatA(a.oaci, t, maint)).filter(Boolean).map((e) => (e.src === 'OBS' ? 'METAR' : 'TAF')))].map((x) => tag(x)).join(' ');
   const ct = carteA(t);
-  const etats = [src, sat, ct ? tag(`TEMSI ${hhmm(ct.t).slice(0, 2)}`) : '', c.erreurs.modele ? `${tag('MODÈLE')} ${tag(c.erreurs.modele, 'alerte')}` : c.modele ? tag(demo ? 'MODÈLE · EXEMPLE' : `MODÈLE ${hhmm(c.modele.recu)}`) : '', c.erreurs.relief ? `RELIEF ${tag('INDISPO', 'alerte')}` : ''].filter(Boolean).join(' ');
+  const etats = [src, sat, ...tagsOrages(c.orages), ct ? tag(`TEMSI ${hhmm(ct.t).slice(0, 2)}`) : '', c.erreurs.modele ? `${tag('MODÈLE')} ${tag(c.erreurs.modele, 'alerte')}` : c.modele ? tag(demo ? 'MODÈLE · EXEMPLE' : `MODÈLE ${hhmm(c.modele.recu)}`) : '', c.erreurs.relief ? `RELIEF ${tag('INDISPO', 'alerte')}` : ''].filter(Boolean).join(' ');
   v.hidden = !vise;
   if (!vise) { l.innerHTML = etats; return; }
   const { q, cols, altSol } = c.vue, d = q.d(vise.x), ft = q.ft(vise.y), sol = c.sol ? altSol(vise.x) : undefined, x = cols && valeur(cols, c.modele.points, d, ft);
@@ -221,7 +231,7 @@ function decoderColle() {
 const lien = (u, s) => `<a href="${u}" target="_blank" rel="noopener">${s}</a>`;
 function sources() {
   $('#sources').innerHTML = ['metar', 'taf', 'sigmet'].map((f) => { const e = etatSource(f, maint); return `<h2>${f.toUpperCase()} ${e.mot ? tag(e.mot, 'alerte') : ''}</h2><p>${e.age === null ? '' : `${hhmm(base[f].maj * 1000)} UTC · ${duree(e.age)} · `}${lien('https://aviationweather.gov/', 'NOAA, Aviation Weather Center')}</p>`; }).join('')
-    + `<h2>SAT</h2><p>${lien('https://view.eumetsat.int/', '© EUMETSAT' + ` ${new Date().getUTCFullYear()}`)}</p>
+    + `<h2>SAT, RDT, LI</h2><p>${lien('https://view.eumetsat.int/', '© EUMETSAT' + ` ${new Date().getUTCFullYear()}`)}</p>
     <h2>TEMSI</h2><p>Météo-France · ${lien('https://sofia-briefing.aviation-civile.gouv.fr/', 'SOFIA-Briefing')} · Analyse des fronts : ${lien('https://opendata.dwd.de/', '© Deutscher Wetterdienst')}</p>
     ${radarConnu() ? '<h2>Pluie</h2><p>Météo-France</p>' : ''}<h2>MODÈLE</h2><p>${lien('https://open-meteo.com/', 'Weather data by Open-Meteo.com')} · ${lien('https://creativecommons.org/licenses/by/4.0/', 'CC BY 4.0')}</p>
     <h2>Relief</h2><p>${lien('https://github.com/tilezen/joerd/blob/master/docs/attribution.md', 'Terrain Tiles : ArcticDEM, SRTM, GMTED2010, ETOPO1, EU-DEM (Copernicus) et autres')}</p>
@@ -253,7 +263,9 @@ function tout() {
     $('[data-couche=fronts]').hidden = !l.length; q.hidden = !(f && carte.etat.montre.fronts) && !(c && carte.etat.montre.dangers); const h2 = (x) => hhmm(x).slice(0, 2);
     q.textContent = f?.mode === 'INTERP' && carte.etat.montre.fronts ? `TEMSI ${f.heures.map(h2).join('–')} INTERP` : c ? `TEMSI ${h2(c.t)}` : '';
     if (q.textContent === '') q.hidden = true;
-    Object.assign(carte.etat, { t, pluie, vif: S.danger?.zones || null, choisi: S.choisi, trajet: S.trajet, etatDe: (id) => etatA(id, t, maint) });
+    const or = demo === '1' ? null : orages(t, maint, tout); if (S.danger?.cellules.length && S.danger.orages.rdt !== or?.rdt) { S.danger = null; fiche(); }
+    $('#heure-orages').innerHTML = carte.etat.montre.dangers ? tagsOrages(or).join('') : '';
+    Object.assign(carte.etat, { t, pluie, orages: or, vif: S.danger ? [...S.danger.zones, ...S.danger.cellules] : null, choisi: S.choisi, trajet: S.trajet, etatDe: (id) => etatA(id, t, maint) });
     carte.m.invalidateSize({ pan: false }); carte.dessiner();
   }
   if (p === 'coupe') coupe();
@@ -261,10 +273,10 @@ function tout() {
   if (p === 'temsi') pageTemsi.peindre();
 }
 async function actualiser() {
-  if (demo !== '1') await Promise.all([charger(), chargerRadar()]);
-  if (demo !== '1' && acces() && Date.now() - (temsi.auto.essai || 0) > 10 * MIN) synchroniser().then(tout);
+  if (!fabrique) await Promise.all([charger(), chargerRadar()]);
+  if (!fabrique && acces() && Date.now() - (temsi.auto.essai || 0) > 10 * MIN) synchroniser().then(tout);
   for (const a of terrains) a.connu = !!(base.metar?.messages[a.oaci] || base.taf?.messages[a.oaci]);
-  maint = Date.now(); tout();
+  maint = horloge(); tout();
 }
 
 function brancher() {
@@ -305,7 +317,7 @@ function brancher() {
   addEventListener('hashchange', page); addEventListener('resize', tout);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) actualiser(); });
   setInterval(actualiser, 2 * MIN);
-  setInterval(() => { maint = Date.now(); if (gps.point) position(); tout(); }, 30e3);
+  setInterval(() => { maint = horloge(); if (gps.point) position(); tout(); }, 30e3);
 }
 
 let memoire = 'LFBO LFBD LFRN';
@@ -314,18 +326,18 @@ $('#codes').value = memoire;
 terrains = (await (await fetch('fixe/terrains.json')).json()).terrains.map(([oaci, nom, lat, lon, altitude, taille]) => ({ oaci, nom, lat, lon, altitude, taille }));
 parCode = new Map(terrains.map((a) => [a.oaci, a]));
 if (demo) {
-  $('#exemple').hidden = false; $('#exemple').textContent = demo === '1' ? 'DONNÉES D’EXEMPLE' : 'MODÈLE : DONNÉES D’EXEMPLE';
-  if (demo === '1') { const d = await import('./demo.js'); Object.assign(base, d.donneesExemple(maint)); temsi.exemple = true; temsi.cartes = d.temsiExemple(maint); }
+  $('#exemple').hidden = false; $('#exemple').textContent = rejeu ? '15/07/2026 · RDT, LI, SAT RÉELS · METAR, TAF, TEMSI, MODÈLE D’EXEMPLE' : fabrique ? 'DONNÉES D’EXEMPLE' : 'MODÈLE : DONNÉES D’EXEMPLE';
+  if (fabrique) { const d = await import('./demo.js'); Object.assign(base, d.donneesExemple(maint, !!rejeu)); temsi.exemple = true; temsi.cartes = d.temsiExemple(maint, !!rejeu); }
 }
 await relire();
 carte = creerCarte($('#map'), terrains, {
   toucher: (c) => choisir(c),
-  danger: (zones, sigmets) => { Object.assign(S, { choisi: null, proches: false, danger: { zones, sigmets, carte: carteA(actuelle()) } }); tout(); },
+  danger: (zones, sigmets, cellules) => { Object.assign(S, { choisi: null, proches: false, danger: { zones, sigmets, cellules, orages: carte.etat.orages, carte: carteA(actuelle()) } }); tout(); },
   bouger: () => { if (gps.suivi) { gps.suivi = false; position(); } },
 });
 pageTemsi = creerPage($('#temsi'), { heure: actuelle, maintenant: () => maint, aller: (t) => { lecture(false); regler(t); }, change: tout });
 gps = creerPosition((complet) => { position(); if (complet && S.proches) fiche(); });
-await (demo === '1' ? null : charger());
+await (fabrique ? null : charger());
 brancher(); page();
 await actualiser();
 document.fonts?.ready.then(tout);

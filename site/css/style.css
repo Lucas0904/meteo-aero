@@ -86,6 +86,8 @@ summary{cursor:pointer;color:var(--gris);font-size:13px}
 #colle{width:100%;padding:10px 12px;resize:vertical}
 #sources h2{font-size:15px;margin:14px 0 2px}
 #sources p{margin:0;color:var(--gris);font-size:13px}
+#heure-orages{display:contents}
+#heure-orages .tag{background:var(--papier);padding:4px 7px;font-size:11px}
 #heure-temsi{min-height:0;background:var(--papier);padding:4px 7px;border:1px solid currentColor}
 #couches{flex-wrap:wrap;right:56px}
 [data-page=temsi] #temsi{display:flex;flex-direction:column;overflow:auto}

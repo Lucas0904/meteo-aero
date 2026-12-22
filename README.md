@@ -34,14 +34,14 @@ Ce dépôt est public : le code et les captures sont visibles par tout le monde.
 
 | Écran | Contenu |
 |---|---|
-| Carte | Pastilles par catégorie (visibilité et plafond) ; de près, un disque par terrain avec son ciel. Anneau tireté : catégorie d'un BECMG, TEMPO ou PROB en cours. Badges TS, CB, TCU : plein = METAR, blanc = TAF, tireté = TEMPO ou PROB. Fronts du TEMSI avec leur déplacement. Dangers : zones du TEMSI en bordeaux (givrage, turbulence, ondes, CB, TCU, MT OBSC), SIGMET en violet, tiretés au-dessus du FL195 ; détail au toucher |
+| Carte | Pastilles par catégorie (visibilité et plafond) ; de près, un disque par terrain avec son ciel. Anneau tireté : catégorie d'un BECMG, TEMPO ou PROB en cours. Badges TS, CB, TCU : plein = METAR, blanc = TAF, tireté = TEMPO ou PROB. Fronts du TEMSI avec leur déplacement. Dangers : zones du TEMSI en bordeaux (givrage, turbulence, ondes, CB, TCU, MT OBSC), SIGMET en violet, tiretés au-dessus du FL195. Orages observés par satellite : cellules RDT en orange (trait épais en développement, tireté en dissipation, flèche = 30 min de déplacement) et éclairs LI. Détail au toucher |
 | Terrain | Le METAR ou le TAF dessiné, puis la coupe dans le temps. METAR et TAF bruts par bouton |
-| Coupe | De 2 terrains à autant que voulu : relief, nuages, précipitations, brume, vent, isotherme 0 °C, zones et fronts du TEMSI traversés |
+| Coupe | De 2 terrains à autant que voulu : relief, nuages, précipitations, brume, vent, isotherme 0 °C, zones et fronts du TEMSI traversés, cellules RDT coupées, éclairs |
 | TEMSI | Carte d'origine à l'heure choisie, import d'un PDF ou d'une image, analyse des fronts du DWD, accès au dépôt privé |
 | Décoder | METAR, SPECI ou TAF collé à la main |
 | Sources | Origine et âge de chaque donnée |
 
-Étiquettes : `OBS` observé, `PREV` prévu, `SAT` satellite, `MODÈLE` modèle numérique, `INTERP` position calculée entre deux TEMSI, `CONTOUR NON LU`, `PÉRIMÉ`, `INDISPO`, `QUOTA`, `NON LU` (groupe non reconnu).
+Étiquettes : `OBS` observé, `PREV` prévu, `SAT` satellite, `MODÈLE` modèle numérique, `INTERP` position calculée entre deux TEMSI, `CONTOUR NON LU`, `PÉRIMÉ`, `INDISPO`, `QUOTA`, `NIL` (image reçue, rien dedans), `NON LU` (groupe non reconnu).
 
 ## Sources
 
@@ -49,6 +49,8 @@ Ce dépôt est public : le code et les captures sont visibles par tout le monde.
 |---|---|---|---|
 | METAR, TAF, SIGMET | https://aviationweather.gov/data/api/ | GitHub Actions, puis `donnees/*.json` | 10 min |
 | Nuages entre les terrains | https://view.eumetsat.int/ (`msg_fes:clm`, `msg_fes:cth`) | directement par le navigateur | 15 min, environ 20 à 30 min de retard |
+| Cellules orageuses | https://view.eumetsat.int/ (`msg_fes:rdt`, WFS) | directement par le navigateur | 15 min, environ 30 min de retard |
+| Éclairs | https://view.eumetsat.int/ (`mtg_fd:li_afa`) | directement par le navigateur | cumul de 5 min, environ 15 min de retard |
 | Isotherme, vent et nuages prévus en altitude | https://open-meteo.com/ | directement par le navigateur | 1 h |
 | Relief | https://registry.opendata.aws/terrain-tiles/ | tuiles réduites dans `site/fixe/relief`, le reste en direct | fixe |
 | Terrains | https://ourairports.com/data/ | `site/fixe/terrains.json` | fixe |
@@ -75,6 +77,10 @@ Le service AEROWEB de Météo-France est une piste ; ses conditions interdisent 
 - **Échelle verticale** resserrée vers le haut. Au-dessus de 12 000 ft, tout est ramené en haut de l'image.
 - **Coupe** : un METAR est dessiné jusqu'à 8 NM autour de son terrain, un peu plus sur les routes longues pour rester lisible.
 - **Satellite** : il voit seulement le sommet le plus haut, avec un pas d'environ 1 000 ft et une maille de quelques kilomètres. Entre les terrains, la base est celle du METAR le plus proche (moins de 45 NM). Si le sommet est plus de 6 000 ft au-dessus de cette base, une couche haute séparée est dessinée, sans base. En cas de désaccord avec un METAR, les deux restent affichés. Pas de satellite dans le futur.
+- **Cellules RDT** : contour, sommet, phase et déplacement calculés par EUMETSAT à partir de la température des sommets. Une cellule n'est pas forcément orageuse, et un petit CB peut ne pas en avoir. Le sommet est donné en pression et converti en niveau de vol avec l'atmosphère standard. L'unité de la vitesse et le sens du cap ne sont pas documentés dans le service : ils ont été déduits en suivant 78 cellules sur cinq après-midi orageux (écart médian de 4 NM à 15 min).
+- **Éclairs LI** : nombre par maille d'environ 2 km sur 5 min, lu sur les couleurs de l'image. Sur ces cinq après-midi, 27 à 48 % des mailles avec éclairs étaient dans une cellule RDT et 68 à 88 % dans une cellule ou à moins de 15 NM : les deux couches sont donc toujours montrées ensemble, sans filtrer l'une par l'autre.
+- **Orages et TEMSI** : une zone CB du TEMSI reste affichée même sans cellule ni éclair dedans, et une cellule hors zone est affichée aussi. RDT n'est plus montré au-delà de 45 min d'écart avec le curseur, LI au-delà de 30 min. Rien dans le futur. Si une image de LI manque dans l'archive, le serveur renvoie la plus proche sans le dire.
+- **Contour TEMSI douteux** : pas tracé ; le signe reste, avec `CONTOUR NON LU` au toucher.
 - **TAF** : pendant un BECMG, l'état de départ et l'état d'arrivée sont dessinés ensemble et la catégorie est la plus basse des deux. TEMPO et PROB sont en transparent, base tiretée.
 - **Relief** : maximum par maille d'environ 400 m, codé sur 8 bits (erreur de quelques dizaines de pieds en plaine, environ 100 ft en haute montagne). Pour le dessin seulement, jamais pour une marge de survol.
 - **Âges** : METAR périmé après 75 min ; TAF selon sa validité.
@@ -95,6 +101,6 @@ npm run donnees   # récupère les données dans site/donnees
 npm run servir    # http://localhost:8080
 ```
 
-- `?demo=1` : toutes les données sont fabriquées. `?demo=modele` : seul le modèle l'est. Un bandeau jaune le dit en permanence.
+- `?demo=1` : toutes les données sont fabriquées. `?demo=modele` : seul le modèle l'est. `?demo=orage` : après-midi du 15/07/2026, cellules, éclairs et satellite réels, le reste fabriqué. Un bandeau jaune le dit en permanence.
 - `scripts/construire-fond.py` et `scripts/construire-relief.py` refont les fichiers fixes.
 - GitHub arrête les tâches programmées d'un dépôt public après 60 jours sans commit. Le workflow fait un commit vide tous les 45 jours s'il n'y en a pas eu d'autre.
