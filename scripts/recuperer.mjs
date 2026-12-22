@@ -47,8 +47,9 @@ export function filtrerSigmet(liste, maintenant) {
   });
 }
 
-async function lire(url) {
+async function lire(url, essai = 1) {
   const r = await fetch(url, { headers: { 'User-Agent': 'meteo-web/1.0' }, signal: AbortSignal.timeout(30000) });
+  if (r.status >= 500 && essai < 3) { await new Promise((ok) => setTimeout(ok, 4000 * essai)); return lire(url, essai + 1); }
   if (r.status === 204) return '';
   if (!r.ok) throw new Error(`réponse ${r.status}`);
   return r.text();
@@ -57,23 +58,27 @@ async function lire(url) {
 async function principal(sortie, site) {
   const maintenant = Date.now();
   const { terrains } = JSON.parse(await readFile(new URL('../site/fixe/terrains.json', import.meta.url), 'utf8'));
-  const lots = [];
-  for (let i = 0; i < terrains.length; i += 100) lots.push(terrains.slice(i, i + 100).map((t) => t[0]).join(','));
+  // Une réponse est coupée à 400 messages : lots plus petits quand on demande plus d'heures
+  const lots = (n) => Array.from({ length: Math.ceil(terrains.length / n) }, (_, i) => terrains.slice(i * n, i * n + n).map((t) => t[0]).join(','));
   await mkdir(sortie, { recursive: true });
   const avant = async (f) => {
     if (!site) return readFile(`${sortie}/${f}`, 'utf8').then(JSON.parse).catch(() => null);
     return fetch(`${site.replace(/\/$/, '')}/donnees/${f}?${maintenant}`, { signal: AbortSignal.timeout(20000) }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
   };
-  const parLots = async (quoi, plus) => {
+  const parLots = async (quoi, plus, n = 100, limite = Infinity) => {
     const out = [];
-    for (const ids of lots) out.push(await lire(`${API}/${quoi}?format=raw${plus}&ids=${ids}`));
+    for (const ids of lots(n)) if (Date.now() < limite) out.push(await lire(`${API}/${quoi}?format=raw${plus}&ids=${ids}`));
     return out.join('\n');
   };
   const maj = Math.floor(maintenant / 1000);
   const sources = {
     'metar.json': async (vieux) => {
-      const recus = (await parLots('metar', '&hours=2')).split('\n').map((l) => l.trim()).filter(Boolean);
+      const lignes = (s) => s.split('\n').map((l) => l.trim()).filter(Boolean);
+      const recus = lignes(await parLots('metar', '&hours=2', 60));
       if (recus.length < 20) throw new Error(`${recus.length} METAR reçus`);
+      // Première fois, ou après un arrêt : heures manquantes, si la source répond assez vite
+      const trou = vieux ? Math.min(9, Math.ceil((maj - vieux.maj) / 3600) + 1) : 9;
+      if (trou > 2) try { recus.push(...lignes(await parLots('metar', `&hours=${trou}`, Math.floor(150 / trou), Date.now() + 90e3))); } catch (e) { console.log(`historique METAR : ${e.message}`); }
       return { maj, messages: ranger(vieux?.messages, recus, maintenant, HISTORIQUE) };
     },
     'taf.json': async (vieux) => {

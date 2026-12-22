@@ -9,19 +9,17 @@ export function distance([lo1, la1], [lo2, la2]) {  // en NM
   const a = Math.sin((la2 - la1) * RAD / 2) ** 2 + Math.cos(la1 * RAD) * Math.cos(la2 * RAD) * Math.sin((lo2 - lo1) * RAD / 2) ** 2;
   return 2 * 6371000 / NM * Math.asin(Math.min(1, Math.sqrt(a)));
 }
-/** Route découpée en n points réguliers : { total, points:[{d, lon, lat}], etapes:[d] } (d en NM). */
+/** Route : { total, etapes: [NM], point(d) } ; point(d) prolonge aussi la route avant le départ et après l'arrivée. */
 export function route(terrains, n) {
   const p = terrains.map((t) => [t.lon, t.lat]), etapes = [0];
   for (let i = 1; i < p.length; i++) etapes.push(etapes[i - 1] + distance(p[i - 1], p[i]));
-  const total = etapes.at(-1), points = [];
-  for (let k = 0; k < n; k++) {
-    const d = total * k / (n - 1);
+  const total = etapes.at(-1), point = (d) => {
     let i = 1;
     while (i < p.length - 1 && d > etapes[i]) i++;
     const f = etapes[i] > etapes[i - 1] ? (d - etapes[i - 1]) / (etapes[i] - etapes[i - 1]) : 0;
-    points.push({ d, lon: p[i - 1][0] + (p[i][0] - p[i - 1][0]) * f, lat: p[i - 1][1] + (p[i][1] - p[i - 1][1]) * f });
-  }
-  return { total, points, etapes };
+    return { d, lon: p[i - 1][0] + (p[i][0] - p[i - 1][0]) * f, lat: p[i - 1][1] + (p[i][1] - p[i - 1][1]) * f };
+  };
+  return { total, etapes, point, points: Array.from({ length: n }, (_, k) => point(total * k / (n - 1))) };
 }
 
 /* ---------- Modèle ---------- */
@@ -111,30 +109,4 @@ export function isotherme(cols, cible) {
     }
     return out;
   });
-}
-
-/* ---------- Relief ---------- */
-const TUILES = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium', Z = 8, tuiles = new Map();
-function tuile(x, y) {
-  const k = `${x}/${y}`;
-  if (!tuiles.has(k)) {
-    const p = new Promise((ok, non) => {
-      const im = new Image();
-      im.crossOrigin = 'anonymous';
-      im.onload = () => { const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(im, 0, 0); ok(g.getImageData(0, 0, 256, 256).data); };
-      im.onerror = () => { tuiles.delete(k); non(new Error('relief')); };
-      im.src = `${TUILES}/${Z}/${k}.png`;
-    });
-    tuiles.set(k, p);
-  }
-  return tuiles.get(k);
-}
-/** Altitude du sol (ft) en chaque point ; la mer vaut 0. */
-export function relief(points) {
-  const n = 2 ** Z;
-  return Promise.all(points.map(async ({ lon, lat }) => {
-    const x = (lon + 180) / 360 * n, y = (1 - Math.asinh(Math.tan(lat * RAD)) / Math.PI) / 2 * n;
-    const d = await tuile(Math.floor(x), Math.floor(y)), i = (Math.floor(y % 1 * 256) * 256 + Math.floor(x % 1 * 256)) * 4;
-    return Math.max(0, (d[i] * 256 + d[i + 1] + d[i + 2] / 256 - 32768) * FT);
-  }));
 }

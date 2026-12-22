@@ -2,6 +2,8 @@
 import * as L from '../vendor/leaflet/leaflet-src.esm.js';
 import { barbe } from './barbe.js';
 import { sigmetsA } from './donnees.js';
+import { codePlafond, disque } from './mini.js';
+import { enAttente, limiter } from './nuages.js';
 
 export const COULEURS = ['#58b38a', '#e3a21a', '#d1552c', '#7d1d4e'];
 const plis = (a) => { const o = []; for (let i = 0; i < a.length; i += 2) o.push([a[i + 1], a[i]]); return o; };
@@ -36,17 +38,18 @@ export function creerCarte(noeud, terrains, { toucher, sigmet, bouger }) {
   const m = L.map(noeud, { zoomControl: false, attributionControl: false, minZoom: 4, maxZoom: 11, zoomSnap: .25, maxBounds: [[33, -20], [60, 25]], maxBoundsViscosity: .8 });
   if (matchMedia('(min-width:860px)').matches) L.control.zoom({ position: 'topright' }).addTo(m);
   if (vue) m.setView(vue.c, vue.z); else m.fitBounds([[42.2, -4.9], [51.2, 8.6]], { padding: [6, 6] });
-  const etat = { t: 0, etatDe: () => null, choisi: null, trajet: [], montre: { terrains: true, dangers: true }, suivi: false };
+  const etat = { t: 0, etatDe: () => null, choisi: null, trajet: [], montre: { terrains: true, dangers: true, pluie: true }, pluie: null, suivi: false };
   // Une vue prise en suivant la position n'est pas gardée : elle la révélerait
   m.on('moveend', () => { if (etat.suivi) return; try { localStorage.setItem('vue', JSON.stringify({ c: m.getCenter(), z: m.getZoom() })); } catch { /* sans importance */ } });
   m.on('dragstart', () => bouger?.());
 
   let villes = [];
   const zones = L.layerGroup().addTo(m), trace = L.polyline([], { color: '#13263a', weight: 2, dashArray: '6 5', interactive: false }).addTo(m), moi = L.layerGroup().addTo(m);
-  let signature = '';
+  let signature = '', radar = null;
+  m.createPane('pluie').style.cssText = 'z-index:350;pointer-events:none';
 
   const points = new Points((g, t) => {
-    const z = m.getZoom(), R = Math.max(4.5, Math.min(9, z * 1.5 - 3.6)), pris = [], vus = [];
+    const z = m.getZoom(), scenes = z >= 6.75, RS = z >= 8 ? 24 : 20, R = Math.max(4.5, Math.min(9, z * 1.5 - 3.6)), pris = [], vus = [];
     const libre = (x, y, w, h) => { if (pris.some((b) => x < b[0] + b[2] && b[0] < x + w && y < b[1] + b[3] && b[1] < y + h)) return false; pris.push([x, y, w, h]); return true; };
     if (etat.montre.terrains) for (const a of terrains) {
       if (!a.connu) continue;
@@ -55,9 +58,23 @@ export function creerCarte(noeud, terrains, { toucher, sigmet, bouger }) {
       const e = etat.etatDe(a.oaci), n = e && !e.perime ? e.cat.niveau : null;
       vus.push({ a, p, e, n }); pris.push([p.x - R, p.y - R, 2 * R, 2 * R]);
     }
-    if (z >= 7) for (const { p, e, n } of vus) if (n !== null && e.etat.vent) { const v = e.etat.vent; barbe(g, p.x, p.y, v.calme ? 0 : v.dir === 'VRB' ? null : v.dir, v.calme ? 0 : v.kt, R + 15); }
-    vus.sort((x, y) => (x.n ?? -1) - (y.n ?? -1));  // le plus dégradé par-dessus
-    for (const { a, p, n, e } of vus) {
+    // De près : le ciel de chaque terrain dans un disque ; en cas de chevauchement le terrain principal passe, l'autre reste une pastille
+    limiter(4); const grands = [];
+    if (scenes) for (const v of [...vus].sort((x, y) => (y.a.oaci === etat.choisi) - (x.a.oaci === etat.choisi) || x.a.taille - y.a.taille)) {
+      if (v.n === null || grands.some((q) => Math.abs(q.p.x - v.p.x) < 2 * RS + 14 && Math.abs(q.p.y - v.p.y) < 2 * RS + 26)) continue;
+      v.r = RS; v.k = disque(v.e, v.a, etat.t, RS); grands.push(v); pris.push([v.p.x - RS - 2, v.p.y - RS - 2, 2 * RS + 4, 2 * RS + 4]);
+    }
+    if (enAttente()) setTimeout(() => points.redraw(), 0); limiter(Infinity);
+    if (scenes) for (const { p, e, n, r: q } of vus) if (n !== null && e.etat.vent) { const v = e.etat.vent; barbe(g, p.x, p.y, v.calme ? 0 : v.dir === 'VRB' ? null : v.dir, v.calme ? 0 : v.kt, (q || R) + 15); }
+    vus.sort((x, y) => !!x.r - !!y.r || (x.n ?? -1) - (y.n ?? -1));  // le plus dégradé par-dessus
+    for (const { a, p, n, e, r: q, k } of vus) {
+      if (q) {
+        if (k) g.drawImage(k, p.x - q, p.y - q, 2 * q, 2 * q); else { g.beginPath(); g.arc(p.x, p.y, q, 0, 7); g.fillStyle = '#9fb4c4'; g.fill(); }
+        g.beginPath(); g.arc(p.x, p.y, q, 0, 7); g.lineWidth = 3.5; g.strokeStyle = COULEURS[n]; g.stroke();
+        g.beginPath(); g.arc(p.x, p.y, q + 2.3, 0, 7); g.lineWidth = 1.2; g.strokeStyle = '#fff'; g.stroke();
+        if (a.oaci === etat.choisi) { g.beginPath(); g.arc(p.x, p.y, q + 5, 0, 7); g.lineWidth = 2.5; g.strokeStyle = '#13263a'; g.stroke(); }
+        continue;
+      }
       g.beginPath(); g.arc(p.x, p.y, n === null ? R * .6 : R, 0, 7);
       g.fillStyle = n === null ? '#fbfcfa' : COULEURS[n]; g.fill();
       g.lineWidth = 1.5; g.strokeStyle = n === null ? '#8b99a5' : '#fff'; g.stroke();
@@ -69,10 +86,11 @@ export function creerCarte(noeud, terrains, { toucher, sigmet, bouger }) {
     }
     g.textBaseline = 'middle'; g.textAlign = 'left'; g.lineJoin = 'round';
     const ecrire = (s, x, y, c) => { g.lineWidth = 3; g.strokeStyle = '#f6f7f4d9'; g.strokeText(s, x, y); g.fillStyle = c; g.fillText(s, x, y); };
+    for (const { a, p, e } of grands) { g.textAlign = 'center'; g.font = '700 11px B612'; ecrire(a.oaci, p.x, p.y + RS + 11, '#13263a'); g.font = '10.5px B612'; const c = codePlafond(e); pris.push([p.x - 26, p.y + RS + 3, 52, 28]); ecrire(c, p.x, p.y + RS + 23, '#44576a'); g.textAlign = 'left'; }
     if (z >= 7.5) {
       g.font = '700 11px B612';
       const ordre = [...vus].sort((x, y) => (y.a.oaci === etat.choisi) - (x.a.oaci === etat.choisi) || x.a.taille - y.a.taille);
-      for (const { a, p } of ordre) { const w = g.measureText(a.oaci).width; if (libre(p.x + R + 4, p.y - 7, w, 14)) ecrire(a.oaci, p.x + R + 4, p.y, '#13263a'); }
+      for (const { a, p, r: q } of ordre) { if (q) continue; const w = g.measureText(a.oaci).width; if (libre(p.x + R + 4, p.y - 7, w, 14)) ecrire(a.oaci, p.x + R + 4, p.y, '#13263a'); }
     }
     g.font = '11px B612';
     for (const [nom, lon, lat, rang] of villes) {
@@ -97,7 +115,7 @@ export function creerCarte(noeud, terrains, { toucher, sigmet, bouger }) {
     if (etat.montre.terrains) for (const a of terrains) {
       if (!a.connu) continue;
       const d = m.latLngToContainerPoint([a.lat, a.lon]).distanceTo(q);
-      if (d < 24 && (!mieux || d < mieux.d)) mieux = { d, a };
+      if (d < 26 && (!mieux || d < mieux.d)) mieux = { d, a };
     }
     if (mieux) return toucher(mieux.a.oaci);
     const l = etat.montre.dangers ? sigmetsA(etat.t).filter((s) => s.formes.some((f) => dedans(f, latlng.lng, latlng.lat))) : [];
@@ -120,6 +138,11 @@ export function creerCarte(noeud, terrains, { toucher, sigmet, bouger }) {
           places.push(c);
           L.marker(c, { interactive: false, keyboard: false, icon: L.divIcon({ className: 'picto', html: { TURB: 'TURB', ICE: 'ICE', TS: 'TS', TSGR: 'TSGR', MTW: 'MTW', VA: 'VA' }[s.danger] || '!' }) }).addTo(zones);
         }
+      }
+      const v = etat.montre.pluie ? etat.pluie : null;
+      if (v?.url !== radar?.url) {
+        const vieux = radar?.couche; radar = v && { url: v.url, couche: L.imageOverlay(v.url, v.bornes, { opacity: .72, interactive: false, className: 'pluie', pane: 'pluie' }).addTo(m) };
+        if (vieux) { if (radar) radar.couche.once('load error', () => vieux.remove()); else vieux.remove(); }
       }
       trace.setLatLngs(etat.trajet.map((a) => [a.lat, a.lon]));
       points.redraw();

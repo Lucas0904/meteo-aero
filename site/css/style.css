@@ -28,9 +28,10 @@ main{flex:1;min-height:0;display:flex;position:relative}
 [data-page=carte] #carte{overflow:hidden}
 #map{position:absolute;inset:0;background:var(--mer);font:inherit}
 .leaflet-bar a{color:var(--encre)}
-#couches{position:absolute;top:10px;left:10px;display:flex;gap:6px;z-index:500}
+#couches{position:absolute;top:10px;left:10px;display:flex;gap:6px;align-items:center;z-index:500}
 #couches button,#gps button{box-shadow:0 1px 6px #13263a26}
 #gps{position:absolute;right:10px;bottom:10px;display:flex;gap:6px;align-items:center;z-index:500}
+#heure-pluie{background:var(--papier);padding:4px 7px}
 #gps .tag{background:var(--papier);padding:4px 7px}
 #ici{width:46px;height:46px;border-radius:50%;padding:0;display:grid;place-items:center}
 #ici.actif{color:var(--moi)}
@@ -41,17 +42,14 @@ main{flex:1;min-height:0;display:flex;position:relative}
 .moi{width:0!important;height:0!important;margin:0!important}
 .moi svg{position:absolute;left:-24px;top:-24px;overflow:visible}
 .moi.vieux{filter:grayscale(1);opacity:.7}
-#fiche{background:var(--papier);overflow:auto;z-index:600;padding:12px 14px}
-.fiche-tete{display:flex;align-items:baseline;gap:9px;flex-wrap:wrap}
+#fiche{background:var(--papier);overflow:auto;z-index:600;padding:10px 14px}
+.fiche-tete{display:flex;align-items:baseline;gap:9px;margin-bottom:8px}
 .fiche-tete h2{margin:0;font-size:21px}
-.fiche-tete span{color:var(--gris);font-size:13px}
-.fiche-tete .fermer{margin-left:auto;align-self:center;width:38px;padding:0;font-size:20px;line-height:1}
+.fiche-tete span{color:var(--gris);font-size:13px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fiche-tete .fermer{flex:none;margin-left:auto;align-self:center;width:38px;padding:0;font-size:20px;line-height:1}
 .tag{display:inline-block;font-size:11px;font-weight:700;letter-spacing:.04em;border:1px solid currentColor;border-radius:4px;padding:0 5px;color:var(--encre)!important;vertical-align:1px;white-space:nowrap}
 .tag.obs{background:var(--encre);color:#fff!important}
 .tag.alerte{color:var(--alerte)!important}
-.bande{display:flex;height:16px;margin:10px 0;border-radius:4px;overflow:hidden;position:relative;background:#e6eaec}
-.bande i{height:100%}
-.bande b{position:absolute;top:0;bottom:0;width:2px;background:var(--encre);box-shadow:0 0 0 1px #fff}
 dl{display:grid;grid-template-columns:auto 1fr;gap:3px 14px;margin:8px 0}
 dt{color:var(--gris);font-size:12px;padding-top:2px}
 dd{margin:0}
@@ -60,16 +58,26 @@ dd{margin:0}
 pre,.brut{font:13px/1.5 "B612 Mono",monospace;white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0}
 details{border-top:1px solid var(--trait);padding:8px 0}
 summary{cursor:pointer;color:var(--gris);font-size:13px}
+.actions button{white-space:nowrap}
 .actions{display:flex;gap:8px;margin:10px 0}
-#coupe{padding:12px}
-#trajet{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+#coupe{padding:10px 0 0}
+[data-page=coupe] #coupe{display:flex;flex-direction:column;overflow:hidden}
+#trajet{display:flex;gap:8px;margin:0 12px 10px}
 #codes,#colle{border:1px solid var(--trait);border-radius:8px;background:#fff;padding:0 12px;font:16px "B612 Mono",monospace}
 #codes{flex:1 1 190px;min-width:0;height:38px}
-.choix{display:flex}.choix button{border-radius:0;font-size:13px}.choix button:first-child{border-radius:8px 0 0 8px}.choix button:last-child{border-radius:0 8px 8px 0}
-#toile{position:relative;height:min(56vh,560px);min-height:270px}
-#dessin{width:100%;height:100%;display:block;touch-action:pan-y}
+#toile{position:relative;flex:1;min-height:200px;overflow:hidden}
+#toile canvas,#scene canvas,#fil canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+#mouvant,#scene canvas+canvas{pointer-events:none}
+#scene{position:relative;height:270px;margin:0 -14px;overflow:hidden;background:#8fa9bb}
+#etat-terrain{position:absolute;left:14px;top:9px;margin:0;color:#fff;font-size:13px;text-shadow:0 0 5px #0c1820,0 1px 2px #0c1820;display:flex;gap:7px;align-items:center}
+#etat-terrain .tag{background:var(--papier);text-shadow:none;border:0;padding:1px 6px}
+#etat-terrain .pastille{border:1.5px solid #fff}
+#fil{position:relative;height:190px;margin:2px -14px 0;background:#0f1c28}
+#fil canvas{touch-action:pan-y;cursor:ew-resize}
+#iso{margin-left:auto;font-size:12.5px;color:var(--gris);align-self:center}
+#dessin{touch-action:none}
 #viseur{position:absolute;pointer-events:none;width:13px;height:13px;margin:-6.5px;border:2px solid var(--encre);border-radius:50%;background:#fff8}
-#lecture{min-height:1.5em;margin:8px 0;font-size:13.5px}
+#lecture{min-height:1.5em;margin:7px 12px;font-size:13px}
 .etape{display:grid;grid-template-columns:12px 3.4em 1fr;gap:10px;align-items:baseline;width:100%;text-align:left;border:0;border-top:1px solid var(--trait);border-radius:0;background:none;padding:8px 0}
 .pastille{display:inline-block;width:12px;height:12px;border-radius:50%}
 .etape span{color:var(--gris);font-size:13px}
@@ -98,14 +106,17 @@ nav{display:flex}
 nav a{flex:1;text-align:center;text-decoration:none;font-size:13px;padding:10px 2px;color:#c3cfda;border-top:3px solid transparent;white-space:nowrap}
 nav a[aria-current]{color:#fff;border-color:#fff;font-weight:700}
 @media(min-width:860px){
-  #fiche{width:400px;border-left:1px solid var(--trait)}
+  #scene{height:min(44vh,430px)}#fil{height:min(28vh,250px)}
+  #fiche{width:460px;border-left:1px solid var(--trait)}
   footer{display:grid;grid-template-columns:1fr auto;align-items:center}
   nav a{padding:10px 16px}
   #temps{padding:8px 16px}
 }
 @media(max-width:859px){
-  #fiche{position:absolute;left:0;right:0;bottom:0;max-height:62%;border-radius:16px 16px 0 0;box-shadow:0 -6px 26px #13263a33}
+  #fiche{position:absolute;left:0;right:0;bottom:0;max-height:86%;border-radius:16px 16px 0 0;box-shadow:0 -6px 26px #13263a33}
   #temps{grid-template-columns:auto 1fr auto;gap:4px 12px}
   #piste{grid-column:1/-1;grid-row:2;height:40px}
-  body.ouvert #legende,body.ouvert #gps{display:none}
+  #scene{height:min(29vh,260px)}#fil{height:min(20vh,176px)}
+  .actions{flex-wrap:wrap}
+  body.ouvert #legende,body.ouvert #gps,body:has(#proches:not([hidden])) #legende{display:none}
 }
