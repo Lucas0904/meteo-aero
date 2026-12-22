@@ -28,3 +28,25 @@ export function modeleExemple(points, t) {
     return { hourly };
   }) };
 }
+/** Trois TEMSI inventés autour de l'heure présente : front chaud, front froid, occlusion, zones et isothermes. */
+export function temsiExemple(t) {
+  const h0 = Math.floor(t / (3 * H)) * 3 * H;
+  return [0, 1, 2].map((n) => {
+    const k = n * 3, features = [], ajouter = (geometry, properties) => features.push({ type: 'Feature', id: features.length + 1, geometry, properties });
+    const ligne = (p, dl) => ({ type: 'LineString', coordinates: p.map(([x, y]) => [x + dl * k, y]) });
+    const zone = (p, q) => { const l = [...p, p[0]], fest = l.flatMap((a, i) => { if (!i) return []; const b = l[i - 1], m = Math.max(1, Math.round(Math.hypot(a[0] - b[0], (a[1] - b[1]) * 1.4) / .45)); return Array.from({ length: m * 4 }, (_, j) => { const f = j / (m * 4), s = Math.abs(Math.sin(f * m * Math.PI)) * .11, dx = a[0] - b[0], dy = a[1] - b[1], u = Math.hypot(dx, dy); return [b[0] + dx * f + dy / u * s, b[1] + dy * f - dx / u * s * .7]; }); }); fest.push(fest[0]); return [{ type: 'MultiPolygon', coordinates: [[fest]] }, { trace: [fest], contour_douteux: false, douteux: false, lieu: [], ...q }]; };
+    ajouter(ligne([[-3.6, 51.2], [-2.6, 49.4], [-2.2, 47.6], [-2.9, 45.6], [-4.6, 43.9]], .42), { genre: 'front', sous_type: 'froid', symboles_a_droite: false, vitesse_kt: 25, lent: false, cap_deg: 95, fleche: [-2.2 + .42 * k, 47.2], douteux: false });
+    ajouter(ligne([[-3.6, 51.2], [-.6, 50.4], [2, 49.1], [3.6, 47.2]], .34), { genre: 'front', sous_type: 'chaud', symboles_a_droite: false, vitesse_kt: 20, lent: false, cap_deg: 70, fleche: [1.4 + .34 * k, 49.5], douteux: false });
+    ajouter(ligne([[-3.6, 51.2], [-5.6, 52.4], [-8, 52.9]], .4), { genre: 'front', sous_type: 'occlus', symboles_a_droite: false, vitesse_kt: null, lent: false, cap_deg: null, fleche: null, douteux: false });
+    const d = .4 * k, dec = (p) => p.map(([x, y]) => [x + d, y]);
+    const M = dec([[-4.4, 50.6], [-1.2, 50.2], [-.6, 47.8], [-1.6, 45.2], [-5.2, 44.6], [-5.8, 47.6]]), N = dec([[-.2, 50.4], [3.4, 49.6], [4.6, 47.4], [2.2, 46.4], [.4, 47.4]]);
+    ajouter(...zone(M, { genre: 'danger', sous_type: 'givrage', force: 'modere', base: 45, sommet: 140, repere: [-3.4 + d, 49.2] }));
+    ajouter(...zone(M, { genre: 'danger', sous_type: 'CB', force: null, base: 15, sommet: 'XXX', quantite: 'ISOL EMBD', repere: [-3.3 + d, 46.4] }));
+    ajouter(...zone(N, { genre: 'danger', sous_type: 'givrage', force: 'fort', lieu: ['LOC'], base: 50, sommet: 110, repere: [2.2 + d, 48.4] }));
+    ajouter(...zone([[3.8, 45.6], [5.4, 45.2], [5.6, 43.2], [4.2, 42.6], [3, 42.8], [3.6, 44.2]], { genre: 'danger', sous_type: 'turbulence', force: 'fort', base: 'SFC', sommet: 80, vent_surface_kt: 45, renvoi: '1', repere: [4.4, 44.2] }));
+    ajouter(...zone([[5.6, 46.6], [7.6, 46.4], [7.8, 44.2], [6.4, 43.9], [5.8, 45]], { genre: 'danger', sous_type: 'ondes', force: null, base: null, sommet: null, renvoi: '2', repere: [6.8, 45.2] }));
+    for (const c of [[6.5, 45.9], [.4, 42.9], [3, 45.4]]) ajouter({ type: 'Point', coordinates: c }, { genre: 'montagnes', douteux: false });
+    for (const [x, y, z, m] of [[-4, 48, 65, 'XXX'], [0, 47, 55, 130], [2.5, 49.5, 50, 125], [5, 47, 45, 115], [5, 44, 60, 'XXX'], [1, 43.8, 70, 'XXX'], [9, 42, 75, 'XXX']]) ajouter({ type: 'Point', coordinates: [x, y] }, { genre: 'isotherme', zero: z - 2 * k, moins10: m, douteux: false });
+    return { t: h0 + n * 3 * H, cle: `E${n}`, origine: 'EXEMPLE', recuperee: t, motif: null, image: null, geo: { type: 'FeatureCollection', features } };
+  });
+}

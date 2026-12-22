@@ -24,7 +24,7 @@ h1{font-size:17px;margin:0;white-space:nowrap}
 #exemple{background:#ffd83d;color:#13263a;font-weight:700;text-align:center;font-size:13px;padding:3px 8px;letter-spacing:.04em}
 main{flex:1;min-height:0;display:flex;position:relative}
 .page{display:none;flex:1;min-width:0;overflow:auto;position:relative}
-[data-page=carte] #carte,[data-page=coupe] #coupe,[data-page=decoder] #decoder,[data-page=sources] #sources{display:block}
+[data-page=carte] #carte,[data-page=coupe] #coupe,[data-page=temsi] #temsi,[data-page=decoder] #decoder,[data-page=sources] #sources{display:block}
 [data-page=carte] #carte{overflow:hidden}
 #map{position:absolute;inset:0;background:var(--mer);font:inherit}
 .leaflet-bar a{color:var(--encre)}
@@ -86,6 +86,30 @@ summary{cursor:pointer;color:var(--gris);font-size:13px}
 #colle{width:100%;padding:10px 12px;resize:vertical}
 #sources h2{font-size:15px;margin:14px 0 2px}
 #sources p{margin:0;color:var(--gris);font-size:13px}
+#heure-temsi{min-height:0;background:var(--papier);padding:4px 7px;border:1px solid currentColor}
+#couches{flex-wrap:wrap;right:56px}
+[data-page=temsi] #temsi{display:flex;flex-direction:column;overflow:auto}
+#t-barre{display:flex;gap:8px;padding:10px 12px;align-items:center}
+#t-heures{display:flex;gap:6px;overflow-x:auto;flex:1;min-width:0;scrollbar-width:none}
+@media(max-width:859px){#t-barre{flex-wrap:wrap}#t-heures{flex:1 0 100%}}
+#t-heures button{flex:none;white-space:nowrap}
+.bouton{display:inline-flex;align-items:center;min-height:38px;padding:0 12px;border:1px solid var(--trait);border-radius:8px;background:var(--papier);text-decoration:none;white-space:nowrap;cursor:pointer;position:relative}
+.bouton input{position:absolute;inset:0;opacity:0;width:100%;cursor:pointer}
+.bouton:focus-within{outline:3px solid #2b7fd0;outline-offset:2px}
+#t-carte{position:relative;flex:1;min-height:240px;background:#e3e9ec}
+#t-vue{position:absolute;inset:0;background:none;font:inherit}
+#t-vide{position:absolute;inset:0;margin:0;display:grid;place-items:center;color:var(--gris);font-weight:700;letter-spacing:.05em;pointer-events:none}
+#t-legende{margin:7px 12px;font-size:13px;min-height:1.5em}
+#t-legende button{min-height:26px;padding:0 8px;font-size:12px;margin-left:6px}
+#t-valide{display:flex;gap:8px;align-items:center;padding:0 12px 10px}
+#t-quand{font:inherit;height:38px;border:1px solid var(--trait);border-radius:8px;background:#fff;padding:0 8px}
+#t-auto{padding:8px 12px}
+#t-auto form{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:end}
+#t-auto label{display:grid;font-size:12px;color:var(--gris);flex:1 1 180px;max-width:360px}
+#t-auto input{height:38px;border:1px solid var(--trait);border-radius:8px;background:#fff;padding:0 10px;font-size:16px;color:var(--encre);min-width:0}
+#t-etat{margin:6px 0 0;font-size:13px;color:var(--gris)}
+.zone{display:flex;gap:10px;align-items:center}
+.zone>div{flex:1;min-width:0;font-size:14px}
 footer{background:var(--encre);color:#fff;z-index:20;padding-bottom:env(safe-area-inset-bottom)}
 #temps{display:grid;grid-template-columns:auto auto 1fr auto;gap:12px;align-items:center;padding:8px 12px 4px}
 #temps button{border-color:#ffffff40;background:none;color:#fff}

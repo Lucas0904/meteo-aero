@@ -1,19 +1,21 @@
-// Carte : fond discret, aérodromes, zones SIGMET. Tout est dessiné à partir de l'heure du curseur.
+// Carte : fond discret, aérodromes, fronts et zones des TEMSI, SIGMET. Tout est dessiné à partir de l'heure du curseur.
 import * as L from '../vendor/leaflet/leaflet-src.esm.js';
 import { barbe } from './barbe.js';
 import { categorie, dangers } from './decodeur.js';
 import { sigmetsA } from './donnees.js';
 import { codePlafond, disque } from './mini.js';
 import { enAttente, limiter } from './nuages.js';
+import { COULEUR_TEMSI, fleche, front, largeurSigne, signe, vitesse } from './signes.js';
+import { carteA, dangersDe, dansZone, frontsA } from './temsi.js';
 
 export const COULEURS = ['#58b38a', '#e3a21a', '#d1552c', '#7d1d4e'];
 const plis = (a) => { const o = []; for (let i = 0; i < a.length; i += 2) o.push([a[i + 1], a[i]]); return o; };
 const dedans = (f, lon, lat) => { let k = false; for (let i = 0, j = f.length - 1; i < f.length; j = i++) if (f[i][1] > lat !== f[j][1] > lat && lon < (f[j][0] - f[i][0]) * (lat - f[i][1]) / (f[j][1] - f[i][1]) + f[i][0]) k = !k; return k; };
 
 const Points = L.Layer.extend({
-  initialize(peindre) { this.peindre = peindre; },
+  initialize(peindre, pane = 'markerPane') { this.peindre = peindre; this.pane = pane; },
   onAdd(m) {
-    this.m = m; this.c = L.DomUtil.create('canvas', '', m.getPane('markerPane'));
+    this.m = m; this.c = L.DomUtil.create('canvas', '', m.getPane(this.pane));
     Object.assign(this.c.style, { pointerEvents: 'none', position: 'absolute' });
     m.on('move zoomend viewreset resize', this.redraw, this); m.on('zoomanim', this.cacher, this); this.redraw();
   },
@@ -33,24 +35,37 @@ const Points = L.Layer.extend({
   },
 });
 
-export function creerCarte(noeud, terrains, { toucher, sigmet, bouger }) {
+export function creerCarte(noeud, terrains, { toucher, danger, bouger }) {
   let vue = null;
   try { vue = JSON.parse(localStorage.getItem('vue')); } catch { /* sans importance */ }
   const m = L.map(noeud, { zoomControl: false, attributionControl: false, minZoom: 4, maxZoom: 11, zoomSnap: .25, maxBounds: [[33, -20], [60, 25]], maxBoundsViscosity: .8 });
   if (matchMedia('(min-width:860px)').matches) L.control.zoom({ position: 'topright' }).addTo(m);
   if (vue) m.setView(vue.c, vue.z); else m.fitBounds([[42.2, -4.9], [51.2, 8.6]], { padding: [6, 6] });
-  const etat = { t: 0, etatDe: () => null, choisi: null, trajet: [], montre: { terrains: true, dangers: true, pluie: true }, pluie: null, suivi: false };
+  const etat = { t: 0, etatDe: () => null, choisi: null, trajet: [], montre: { terrains: true, fronts: true, dangers: true, pluie: true }, pluie: null, suivi: false, vif: null };
   // Une vue prise en suivant la position n'est pas gardée : elle la révélerait
   m.on('moveend', () => { if (etat.suivi) return; try { localStorage.setItem('vue', JSON.stringify({ c: m.getCenter(), z: m.getZoom() })); } catch { /* sans importance */ } });
   m.on('dragstart', () => bouger?.());
 
   let villes = [];
   const zones = L.layerGroup().addTo(m), trace = L.polyline([], { color: '#13263a', weight: 2, dashArray: '6 5', interactive: false }).addTo(m), moi = L.layerGroup().addTo(m);
-  let signature = '', radar = null;
+  let signature = '', radar = null, signes = [];
   m.createPane('pluie').style.cssText = 'z-index:350;pointer-events:none';
+  m.createPane('fronts').style.cssText = 'z-index:590;pointer-events:none';
+  // Boîtes occupées par les flèches des fronts : les signes des dangers les évitent
+  let occupe = [];
+  const lignes = new Points((g) => {
+    occupe = []; const f = etat.montre.fronts ? frontsA(etat.t) : null; if (!f) return;
+    const px = ([x, y]) => { const p = m.latLngToContainerPoint([y, x]); return [p.x, p.y]; }, taille = m.getZoom() < 6 ? 6.5 : 8;
+    for (const u of f.fronts) {
+      const leger = u.interp || !!u.fixe, mil = front(g, u.ligne.map(px), u, leger, taille); if (!mil || (u.vitesse_kt === null && !u.lent)) continue;
+      const texte = u.lent ? 'SLW' : `${u.vitesse_kt} kt`; let q = u.fleche && px(u.fleche), cap = u.cap_deg;
+      if (!q) { q = [mil.x, mil.y]; if (cap === null) cap = (Math.atan2(mil.nx, -mil.ny) * 180 / Math.PI + 360) % 360; }
+      occupe.push(fleche(g, ...q, cap, texte, leger));
+    }
+  }, 'fronts');
 
   const points = new Points((g, t) => {
-    const z = m.getZoom(), scenes = z >= 6.75, RS = z >= 8 ? 24 : 20, R = Math.max(4.5, Math.min(9, z * 1.5 - 3.6)), pris = [], vus = [];
+    const z = m.getZoom(), scenes = z >= 6.75, RS = z >= 8 ? 24 : 20, R = Math.max(4.5, Math.min(9, z * 1.5 - 3.6)), pris = occupe.map((o) => o.boite), vus = [];
     const libre = (x, y, w, h) => { if (pris.some((b) => x < b[0] + b[2] && b[0] < x + w && y < b[1] + b[3] && b[1] < y + h)) return false; pris.push([x, y, w, h]); return true; };
     if (etat.montre.terrains) for (const a of terrains) {
       if (!a.connu) continue;
@@ -83,6 +98,17 @@ export function creerCarte(noeud, terrains, { toucher, sigmet, bouger }) {
       if (n !== null) { g.beginPath(); g.arc(p.x, p.y, R + 1, 0, 7); g.lineWidth = .8; g.strokeStyle = '#13263a66'; g.stroke(); }
       if (a.oaci === etat.choisi) { g.beginPath(); g.arc(p.x, p.y, R + 4.5, 0, 7); g.lineWidth = 2.5; g.strokeStyle = '#13263a'; g.stroke(); }
     }
+    // Dangers du TEMSI, posés là où le prévisionniste les a écrits, écartés des terrains si besoin
+    signes = [];
+    // Plusieurs lignes d'une même zone : le signe le plus fort de chaque genre suffit, le toucher les donne toutes
+    const tous = etat.montre.dangers ? dangersDe(carteA(etat.t)) : [], meme = (a, b) => a.repere && b.repere && a.repere[0] === b.repere[0] && a.repere[1] === b.repere[1], e2 = z < 5.8 ? .82 : 1;
+    for (const u of tous) {
+      if (!u.repere || tous.some((v) => v !== u && v.genre === u.genre && meme(u, v) && (v.fort > u.fort || (v.fort === u.fort && v.id < u.id)))) continue;
+      const p = m.latLngToContainerPoint([u.repere[1], u.repere[0]]), w = largeurSigne(u) * e2;
+      if (p.x < -60 || p.y < -60 || p.x > t.x + 60 || p.y > t.y + 60) continue;
+      const [x, y] = [[0, 0], ...[16, 28, 42, 58].flatMap((d) => [[d, 0], [-d, 0], [0, -d], [0, d], [d * .8, -d * .8], [-d * .8, d * .8]])].map(([a, b]) => [p.x + a, p.y + b]).find(([a, b]) => libre(a - w / 2 - 2, b - 13 * e2, w + 4, 26 * e2)) || [p.x, p.y];
+      signe(g, u, x, y, etat.vif?.includes(u), e2); signes.push({ u: tous.filter((v) => v === u || meme(u, v)), x, y, w });
+    }
     // TS, CB, TCU : plein = observé ; blanc = prévu ; blanc tireté = TEMPO, PROB ou BECMG
     g.font = '700 9.5px B612'; g.textAlign = 'center'; g.textBaseline = 'middle';
     for (const { p, e, n, r: q } of vus) {
@@ -101,13 +127,15 @@ export function creerCarte(noeud, terrains, { toucher, sigmet, bouger }) {
       const ordre = [...vus].sort((x, y) => (y.a.oaci === etat.choisi) - (x.a.oaci === etat.choisi) || x.a.taille - y.a.taille);
       for (const { a, p, r: q } of ordre) { if (q) continue; const w = g.measureText(a.oaci).width; if (libre(p.x + R + 4, p.y - 7, w, 14)) ecrire(a.oaci, p.x + R + 4, p.y, '#13263a'); }
     }
+    for (const o of occupe) vitesse(g, o);
     g.font = '11px B612';
     for (const [nom, lon, lat, rang] of villes) {
       if (rang > z - 3) continue;
       const p = m.latLngToContainerPoint([lat, lon]), w = g.measureText(nom).width;
       if (p.x > w && p.x < t.x - w && p.y > 60 && p.y < t.y && libre(p.x - w / 2, p.y + R + 2, w, 13)) ecrire(nom, p.x - w / 2, p.y + R + 8, '#8795a1');
     }
-  }).addTo(m);
+  });
+  lignes.addTo(m); points.addTo(m);
 
   fetch('fixe/fond.json').then((r) => r.json()).then((f) => {
     const canvas = L.canvas({ padding: .4 }), s = (o) => ({ renderer: canvas, interactive: false, ...o });
@@ -120,6 +148,8 @@ export function creerCarte(noeud, terrains, { toucher, sigmet, bouger }) {
   }).catch(() => {});
 
   m.on('click', ({ containerPoint: q, latlng }) => {
+    const s = signes.find((v) => Math.abs(v.x - q.x) < v.w / 2 + 5 && Math.abs(v.y - q.y) < 17);
+    if (s) return danger(s.u, []);
     let mieux = null;
     if (etat.montre.terrains) for (const a of terrains) {
       if (!a.connu) continue;
@@ -128,15 +158,22 @@ export function creerCarte(noeud, terrains, { toucher, sigmet, bouger }) {
     }
     if (mieux) return toucher(mieux.a.oaci);
     const l = etat.montre.dangers ? sigmetsA(etat.t).filter((s) => s.formes.some((f) => dedans(f, latlng.lng, latlng.lat))) : [];
-    if (l.length) sigmet(l); else toucher(null);
+    const z = etat.montre.dangers ? dangersDe(carteA(etat.t)).filter((u) => dansZone(u, latlng.lng, latlng.lat)) : [];
+    if (l.length || z.length) danger(z, l); else toucher(null);
   });
 
   return {
     m, etat,
     dessiner() {
-      const l = etat.montre.dangers ? sigmetsA(etat.t) : [], cle = l.map((s) => `${s.fir}${s.numero}${s.debut}`).join();
+      const l = etat.montre.dangers ? sigmetsA(etat.t) : [], c = etat.montre.dangers ? carteA(etat.t) : null, cle = `${l.map((s) => `${s.fir}${s.numero}${s.debut}`).join()}|${c?.cle}${c?.t}|${(etat.vif || []).map((u) => u.id)}`;
       if (cle !== signature) {
         signature = cle; zones.clearLayers();
+        const vus = new Set(), tirets = { turbulence: '7 5', ondes: '7 5' };
+        for (const u of dangersDe(c)) {  // une masse porte souvent plusieurs dangers : son contour n'est tracé qu'une fois
+          const vif = etat.vif?.includes(u), k = JSON.stringify(u.trace[0] || ''); if (!u.trace.length || (vus.has(k) && !vif)) continue; vus.add(k);
+          if (vif && u.contour) L.polygon(u.polys.map((p) => p.map((r) => r.map(([x, y]) => [y, x]))), { stroke: false, fillColor: COULEUR_TEMSI, fillOpacity: .1, interactive: false }).addTo(zones);
+          L.polyline(u.trace.map((r) => r.map(([x, y]) => [y, x])), { color: COULEUR_TEMSI, weight: vif ? 2.4 : 1, opacity: vif ? .95 : .38, dashArray: tirets[u.genre] || (u.renvoi ? '4 4' : null), interactive: false, smoothFactor: .6 }).addTo(zones);
+        }
         const places = [], aire = (f) => Math.abs(f.reduce((a, p, i) => { const n = f[(i + 1) % f.length]; return a + p[0] * n[1] - n[0] * p[1]; }, 0));
         for (const s of l) { const grande = [...s.formes].sort((u, v) => aire(v) - aire(u))[0]; for (const f of s.formes) {
           const haut = s.base !== null && s.base > 19500;  // au-dessus du FL195 : trait fin, sans fond ni étiquette
@@ -154,7 +191,7 @@ export function creerCarte(noeud, terrains, { toucher, sigmet, bouger }) {
         if (vieux) { if (radar) radar.couche.once('load error', () => vieux.remove()); else vieux.remove(); }
       }
       trace.setLatLngs(etat.trajet.map((a) => [a.lat, a.lon]));
-      points.redraw();
+      lignes.redraw(); points.redraw();
     },
     aller(a) { m.setView([a.lat, a.lon], Math.max(m.getZoom(), 7.5)); },
     position(p, direction, suivi, vieux) {

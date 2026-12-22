@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Météo aéro</title>
-<meta name="description" content="METAR, TAF et SIGMET sur une carte et en coupe verticale.">
+<meta name="description" content="METAR, TAF, TEMSI et SIGMET sur une carte et en coupe verticale.">
 <meta name="theme-color" content="#13263a">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icones/icone.svg" type="image/svg+xml">
@@ -23,7 +23,7 @@
 <main>
   <section id="carte" class="page" aria-label="Carte">
     <div id="map"></div>
-    <div id="couches"><button type="button" data-couche="terrains" aria-pressed="true">Aérodromes</button><button type="button" data-couche="dangers" aria-pressed="true">Dangers</button><button type="button" data-couche="pluie" aria-pressed="true" hidden>Pluie</button><span id="heure-pluie" class="tag" hidden></span></div>
+    <div id="couches"><button type="button" data-couche="terrains" aria-pressed="true">Aérodromes</button><button type="button" data-couche="fronts" aria-pressed="true" hidden>Fronts</button><button type="button" data-couche="dangers" aria-pressed="true">Dangers</button><button type="button" data-couche="pluie" aria-pressed="true" hidden>Pluie</button><span id="heure-pluie" class="tag" hidden></span><button type="button" id="heure-temsi" class="tag" hidden></button></div>
     <div id="gps"><button id="proches" type="button" hidden>Proches</button><span id="gps-etat" class="tag" role="status" hidden></span><button id="ici" type="button" aria-label="Ma position" aria-pressed="false"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><path d="M12 1.5V6M12 18v4.500M1.500 12H6M18 12h4.500"/></svg></button></div>
     <ul id="legende"></ul>
   </section>
@@ -32,6 +32,7 @@
     <div id="toile"><canvas id="dessin" role="img"></canvas><canvas id="mouvant"></canvas><div id="viseur" hidden></div></div>
     <p id="lecture" aria-live="polite"></p>
   </section>
+  <section id="temsi" class="page" aria-label="TEMSI"></section>
   <section id="decoder" class="page" aria-label="Décoder">
     <textarea id="colle" rows="5" placeholder="METAR LFBO 221930Z …" aria-label="METAR, SPECI ou TAF" spellcheck="false" autocapitalize="characters"></textarea>
     <div id="decode"></div>
@@ -46,7 +47,7 @@
     <div id="piste"><canvas></canvas><input id="curseur" type="range" aria-label="Heure"></div>
     <button id="maintenant" type="button">MAINT.</button>
   </div>
-  <nav><a href="#carte">Carte</a><a href="#coupe">Coupe</a><a href="https://sofia-briefing.aviation-civile.gouv.fr/sofia/pages/meteosearchtemsi.html" target="_blank" rel="noopener">TEMSI ↗</a><a href="#decoder">Décoder</a><a href="#sources">Sources</a></nav>
+  <nav><a href="#carte">Carte</a><a href="#coupe">Coupe</a><a href="#temsi">TEMSI</a><a href="#decoder">Décoder</a><a href="#sources">Sources</a></nav>
 </footer>
 <noscript>JavaScript désactivé.</noscript>
 </body>

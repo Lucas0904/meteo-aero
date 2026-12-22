@@ -9,15 +9,18 @@ import { chargerRadar, imageRadar, radarConnu } from './radar.js';
 import { altitude, panorama, preparer } from './relief.js';
 import { satellite } from './sat.js';
 import { coupeTemps, sceneTerrain } from './terrain.js';
+import { image as imageSigne } from './signes.js';
+import { acces, carteA, dangersDe, etat as temsi, frontsA, iso0A, lues, nomDanger, relire, surRoute, synchroniser, trancheDanger } from './temsi.js';
+import { creerPage } from './temsi-page.js';
 import { creerVue, mouvement } from './vue.js';
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 const AVANT = 6 * H, APRES = 24 * H, PAS = 10 * MIN;
 const demo = new URLSearchParams(location.search).get('demo');
-const S = { t: Date.now(), suivi: true, choisi: null, sigmet: null, proches: false, trajet: [], coupe: null };
+const S = { t: Date.now(), suivi: true, choisi: null, danger: null, proches: false, trajet: [], coupe: null };
 const JOURS = ['DIM', 'LUN', 'MAR', 'MER', 'JEU', 'VEN', 'SAM'];
-let terrains = [], parCode = new Map(), carte = null, gps = null, maint = Date.now();
+let terrains = [], parCode = new Map(), carte = null, pageTemsi = null, gps = null, maint = Date.now();
 
 /* ---------- Heure ---------- */
 const actuelle = () => (S.suivi ? maint : S.t);
@@ -45,6 +48,7 @@ function frise() {
     g.fillRect(X(t), 26, 1, u % pas ? 3 : 6);
     if (u % pas === 0 && X(t) > 12 && X(t) < w - 12) g.fillText(u ? String(u).padStart(2, '0') : JOURS[new Date(t).getUTCDay()], X(t), h - 1);
   }
+  for (const c of temsi.cartes) if (c.t >= t0 && c.t <= maint + APRES) { const v = X(c.t); g.fillStyle = '#ff9fb4'; g.beginPath(); g.moveTo(v, 17); g.lineTo(v + 5, 22); g.lineTo(v, 27); g.lineTo(v - 5, 22); g.fill(); }  // échéances TEMSI
   g.fillStyle = '#ffd27d'; g.fillRect(X(maint) - 1, 12, 2, 18);
   const x = Math.max(6, Math.min(w - 6, X(actuelle())));
   g.fillStyle = '#fff'; g.beginPath(); g.moveTo(x - 6, 2); g.lineTo(x + 6, 2); g.lineTo(x + 6, 10); g.lineTo(x, 17); g.lineTo(x - 6, 10); g.fill(); g.fillRect(x - 1, 14, 2, 16);
@@ -71,7 +75,12 @@ function htmlTaf(d, t) {
   return d.sections.map((s) => `<div class="section ${s.debut <= t && (!s.fin || t < s.fin) ? 'actif' : ''}">${tag(titre(s))} ${s.invalide ? tag('NON LU', 'alerte') : creneau(s)} ${pastille(categorie(s.etat).niveau)}${liste(s.etat)}</div>`).join('') + nonLus(d);
 }
 const iso0 = new Map();
+/** Isotherme écrit sur le TEMSI le plus proche, sinon celui du modèle. */
 function texteIso(a, t) {
+  const i = iso0A(a.lon, a.lat, t);
+  return i ? `0 °C ${i.ft ? `${i.ft} ft` : 'SFC'} ${tag(`TEMSI ${hhmm(i.t).slice(0, 2)}`)}` : texteIsoModele(a, t);
+}
+function texteIsoModele(a, t) {
   const v = iso0.get(a.oaci);
   if (!v || (v.erreur && Date.now() - v.quand > 10 * MIN)) {
     iso0.set(a.oaci, {});
@@ -86,13 +95,13 @@ function texteIso(a, t) {
 const FERMER = '<button type="button" class="fermer" aria-label="Fermer">×</button>';
 let vues = [], ouverte = '', brut = '';
 function fiche() {
-  const f = $('#fiche'), t = actuelle(), haut = f.scrollTop, ouvert = !!(S.choisi || S.sigmet || S.proches) && ['carte', 'coupe'].includes(document.body.dataset.page);
+  const f = $('#fiche'), t = actuelle(), haut = f.scrollTop, ouvert = !!(S.choisi || S.danger || S.proches) && ['carte', 'coupe'].includes(document.body.dataset.page);
   document.body.classList.toggle('ouvert', ouvert); f.hidden = !ouvert;
   const cle = ouvert && S.choisi ? S.choisi : '';
   if (cle !== ouverte) { vues.forEach((v) => v.fermer()); vues = []; ouverte = cle; brut = ''; if (cle) ouvrirTerrain(f, parCode.get(cle)); }
   if (!ouvert) return;
   if (cle) return majTerrain(t);
-  f.innerHTML = S.sigmet ? `<div class="fiche-tete"><h2>SIGMET</h2>${FERMER}</div>${S.sigmet.map(htmlSigmet).join('')}` : htmlProches(t);
+  f.innerHTML = S.danger ? `<div class="fiche-tete"><h2>Dangers</h2>${FERMER}</div>${S.danger.zones.map((z) => htmlZone(z, S.danger.carte)).join('')}${S.danger.sigmets.map(htmlSigmet).join('')}` : htmlProches(t);
   f.scrollTop = haut;
 }
 const panos = new Map();
@@ -118,8 +127,12 @@ function majTerrain(t) {
   $('#brut').innerHTML = !brut ? '' : m ? `<pre>${esc(brut === 'taf' ? m[1].replace(/ (?=(?:FM\d{6}|BECMG|TEMPO|PROB\d\d))(?<!PROB\d\d )/g, '\n  ') : m[1])}</pre>${nonLus(d)}` : tag('INDISPO', 'alerte');
   vues.forEach((v) => v.demander());
 }
+function htmlZone(z, c) {
+  const tr = trancheDanger(z), mal = [z.nl && tr !== 'NON LU' ? tag('NON LU', 'alerte') : '', !z.contour && z.polys.length ? tag('CONTOUR NON LU', 'alerte') : ''].join(' ');
+  return `<div class="section zone">${imageSigne(z)}<div><b>${esc(nomDanger(z))}</b> ${tr ? tag(tr, tr === 'NON LU' ? 'alerte' : '') : ''} ${mal}${z.vent ? `<br>SFC ${z.vent} kt` : ''}<br>TEMSI ${hhmm(c.t)}</div>${c.image && z.extrait ? `<button type="button" data-extrait="${z.extrait.join()}">Carte</button>` : ''}</div>`;
+}
 function htmlSigmet(s) {
-  return `<div class="section"><b>${esc(nomSigmet(s))}</b> ${tag(trancheSigmet(s))}<br>${esc(s.fir || '')} ${esc(s.numero || '')} · ${hhmm(s.debut * 1000)} – ${hhmm(s.fin * 1000)}${s.vers && s.kt ? ` · ${esc(s.vers)} ${s.kt} kt` : ''}${s.evol ? ` · ${esc(s.evol)}` : ''}<details><summary>Brut</summary><pre>${esc(s.brut)}</pre></details></div>`;
+  return `<div class="section"><b>SIGMET ${esc(nomSigmet(s))}</b> ${tag(trancheSigmet(s))}<br>${esc(s.fir || '')} ${esc(s.numero || '')} · ${hhmm(s.debut * 1000)} – ${hhmm(s.fin * 1000)}${s.vers && s.kt ? ` · ${esc(s.vers)} ${s.kt} kt` : ''}${s.evol ? ` · ${esc(s.evol)}` : ''}<details><summary>Brut</summary><pre>${esc(s.brut)}</pre></details></div>`;
 }
 function htmlProches(t) {
   const p = gps.point;
@@ -127,7 +140,7 @@ function htmlProches(t) {
   return `<div class="fiche-tete"><h2>Proches</h2>${gps.vieux() ? tag('PÉRIMÉ', 'alerte') : ''}${FERMER}</div>${l.map(({ a, d }) => { const e = etatA(a.oaci, t, maint); return `<button type="button" class="etape" data-oaci="${a.oaci}">${pastille(niveauDe(e))}<b>${a.oaci}</b><span><em>${d < 10 ? d.toFixed(1).replace('.', ',') : Math.round(d)} NM · ${String(Math.round(gisement([p.lon, p.lat], [a.lon, a.lat])) || 360).padStart(3, '0')}°</em> ${esc(a.nom)}<br>${court(e)}</span></button>`; }).join('')}`;
 }
 function choisir(code, centrer) {
-  Object.assign(S, { choisi: code, sigmet: null, proches: false }); $('#fiche').innerHTML = '';
+  Object.assign(S, { choisi: code, danger: null, proches: false }); $('#fiche').innerHTML = '';
   if (code && gps.suivi) { gps.suivi = false; position(); }
   tout(); $('#fiche').scrollTop = 0;
   if (code && centrer) { carte.m.invalidateSize(); carte.aller(parCode.get(code)); }
@@ -177,7 +190,7 @@ function coupe() {
   c.sat = demo === '1' ? null : t <= maint ? satellite(t, coupe) : null;
   vueCoupe ??= creerVue($('#dessin'), $('#mouvant'), (ech) => {
     const c = S.coupe, t = actuelle(); if (!c) return null;
-    c.vue = dessinerCoupe($('#dessin'), { trajet: c.trajet, sol: solCoupe(c), modele: c.modele, sat: c.sat, t, futur: t > maint, etats: S.trajet.map((a) => ({ terrain: a, etat: etatA(a.oaci, t, maint) })) }, ech);
+    c.vue = dessinerCoupe($('#dessin'), { trajet: c.trajet, sol: solCoupe(c), modele: c.modele, sat: c.sat, t, futur: t > maint, temsi: surRoute(c.trajet, t), etats: S.trajet.map((a) => ({ terrain: a, etat: etatA(a.oaci, t, maint) })) }, ech);
     viser(); return c.vue;
   });
   vueCoupe.demander();
@@ -188,7 +201,8 @@ function viser() {
   if (!c?.vue) return;
   const sat = demo === '1' || t > maint ? '' : c.sat?.etat === 'ok' ? tag(`SAT ${hhmm(c.sat.quand)}`) : c.sat?.etat === 'attente' ? tag('SAT …') : tag('SAT INDISPO', 'alerte');
   const src = [...new Set(S.trajet.map((a) => etatA(a.oaci, t, maint)).filter(Boolean).map((e) => (e.src === 'OBS' ? 'METAR' : 'TAF')))].map((x) => tag(x)).join(' ');
-  const etats = [src, sat, c.erreurs.modele ? `${tag('MODÈLE')} ${tag(c.erreurs.modele, 'alerte')}` : c.modele ? tag(demo ? 'MODÈLE · EXEMPLE' : `MODÈLE ${hhmm(c.modele.recu)}`) : '', c.erreurs.relief ? `RELIEF ${tag('INDISPO', 'alerte')}` : ''].filter(Boolean).join(' ');
+  const ct = carteA(t);
+  const etats = [src, sat, ct ? tag(`TEMSI ${hhmm(ct.t).slice(0, 2)}`) : '', c.erreurs.modele ? `${tag('MODÈLE')} ${tag(c.erreurs.modele, 'alerte')}` : c.modele ? tag(demo ? 'MODÈLE · EXEMPLE' : `MODÈLE ${hhmm(c.modele.recu)}`) : '', c.erreurs.relief ? `RELIEF ${tag('INDISPO', 'alerte')}` : ''].filter(Boolean).join(' ');
   v.hidden = !vise;
   if (!vise) { l.innerHTML = etats; return; }
   const { q, cols, altSol } = c.vue, d = q.d(vise.x), ft = q.ft(vise.y), sol = c.sol ? altSol(vise.x) : undefined, x = cols && valeur(cols, c.modele.points, d, ft);
@@ -208,10 +222,11 @@ const lien = (u, s) => `<a href="${u}" target="_blank" rel="noopener">${s}</a>`;
 function sources() {
   $('#sources').innerHTML = ['metar', 'taf', 'sigmet'].map((f) => { const e = etatSource(f, maint); return `<h2>${f.toUpperCase()} ${e.mot ? tag(e.mot, 'alerte') : ''}</h2><p>${e.age === null ? '' : `${hhmm(base[f].maj * 1000)} UTC · ${duree(e.age)} · `}${lien('https://aviationweather.gov/', 'NOAA, Aviation Weather Center')}</p>`; }).join('')
     + `<h2>SAT</h2><p>${lien('https://view.eumetsat.int/', '© EUMETSAT' + ` ${new Date().getUTCFullYear()}`)}</p>
+    <h2>TEMSI</h2><p>Météo-France · ${lien('https://sofia-briefing.aviation-civile.gouv.fr/', 'SOFIA-Briefing')} · Analyse des fronts : ${lien('https://opendata.dwd.de/', '© Deutscher Wetterdienst')}</p>
     ${radarConnu() ? '<h2>Pluie</h2><p>Météo-France</p>' : ''}<h2>MODÈLE</h2><p>${lien('https://open-meteo.com/', 'Weather data by Open-Meteo.com')} · ${lien('https://creativecommons.org/licenses/by/4.0/', 'CC BY 4.0')}</p>
     <h2>Relief</h2><p>${lien('https://github.com/tilezen/joerd/blob/master/docs/attribution.md', 'Terrain Tiles : ArcticDEM, SRTM, GMTED2010, ETOPO1, EU-DEM (Copernicus) et autres')}</p>
     <h2>Fond, terrains</h2><p>${lien('https://www.naturalearthdata.com/', 'Natural Earth')} · ${lien('https://ourairports.com/data/', 'OurAirports')}</p>
-    <h2>Carte, polices</h2><p>${lien('https://leafletjs.com/', 'Leaflet')} · ${lien('https://b612-font.com/', 'B612')}</p>
+    <h2>Carte, polices</h2><p>${lien('https://leafletjs.com/', 'Leaflet')} · ${lien('https://b612-font.com/', 'B612')} · ${lien('https://mozilla.github.io/pdf.js/', 'PDF.js')}</p>
     <h2>SIGMET ${hhmm(actuelle())} UTC</h2>${sigmetsA(actuelle()).map(htmlSigmet).join('') || (base.sigmet ? '<p>NIL</p>' : '')}`;
 }
 
@@ -221,7 +236,7 @@ function etatHaut() {
   b.classList.toggle('vieux', mal.length > 0);
   b.innerHTML = mal.length ? mal.map(([f, e]) => `${f.toUpperCase()} ${e.mot}`).join('<br>') : `${hhmm(base.metar.maj * 1000)} UTC<br>${duree(l[0][1].age)}`;
 }
-const PAGES = ['carte', 'coupe', 'decoder', 'sources'];
+const PAGES = ['carte', 'coupe', 'temsi', 'decoder', 'sources'];
 function page() {
   const p = location.hash.slice(1), v = PAGES.includes(p) ? p : 'carte';
   document.body.dataset.page = v;
@@ -234,14 +249,20 @@ function tout() {
   if (p === 'carte') {
     $('[data-couche=pluie]').hidden = !radarConnu(); const pluie = imageRadar(t);
     $('#heure-pluie').hidden = !pluie || !carte.etat.montre.pluie; $('#heure-pluie').textContent = pluie ? `RADAR ${hhmm(pluie.t)}` : '';
-    Object.assign(carte.etat, { t, pluie, choisi: S.choisi, trajet: S.trajet, etatDe: (id) => etatA(id, t, maint) });
+    const c = carteA(t), f = frontsA(t), l = lues(), q = $('#heure-temsi'); if (S.danger && S.danger.carte !== c && S.danger.zones.length) { S.danger = null; fiche(); }
+    $('[data-couche=fronts]').hidden = !l.length; q.hidden = !(f && carte.etat.montre.fronts) && !(c && carte.etat.montre.dangers); const h2 = (x) => hhmm(x).slice(0, 2);
+    q.textContent = f?.mode === 'INTERP' && carte.etat.montre.fronts ? `TEMSI ${f.heures.map(h2).join('–')} INTERP` : c ? `TEMSI ${h2(c.t)}` : '';
+    if (q.textContent === '') q.hidden = true;
+    Object.assign(carte.etat, { t, pluie, vif: S.danger?.zones || null, choisi: S.choisi, trajet: S.trajet, etatDe: (id) => etatA(id, t, maint) });
     carte.m.invalidateSize({ pan: false }); carte.dessiner();
   }
   if (p === 'coupe') coupe();
   if (p === 'sources') sources();
+  if (p === 'temsi') pageTemsi.peindre();
 }
 async function actualiser() {
   if (demo !== '1') await Promise.all([charger(), chargerRadar()]);
+  if (demo !== '1' && acces() && Date.now() - (temsi.auto.essai || 0) > 10 * MIN) synchroniser().then(tout);
   for (const a of terrains) a.connu = !!(base.metar?.messages[a.oaci] || base.taf?.messages[a.oaci]);
   maint = Date.now(); tout();
 }
@@ -251,13 +272,15 @@ function brancher() {
   $('#curseur').addEventListener('input', (e) => { lecture(false); regler(maint - AVANT + e.target.value * PAS, +e.target.value === AVANT / PAS); });
   $('#maintenant').addEventListener('click', () => { lecture(false); regler(maint, true); });
   $('#lire').addEventListener('click', () => lecture(!jeu));
+  $('#heure-temsi').addEventListener('click', () => { const c = carteA(actuelle()) || frontsA(actuelle()) && lues().find((x) => x.t === frontsA(actuelle()).heures[0]); if (c) { lecture(false); regler(c.t); } });
   $('#etat').addEventListener('click', () => { location.hash = 'sources'; });
   document.querySelectorAll('[data-couche]').forEach((b) => b.addEventListener('click', () => { const k = b.dataset.couche, v = !carte.etat.montre[k]; carte.etat.montre[k] = v; b.setAttribute('aria-pressed', v); tout(); }));
   $('#ici').addEventListener('click', () => { if (gps.etat === 'ok' && !gps.suivi) { gps.suivi = true; position(); } else if (gps.etat === 'ok' || gps.etat === 'attente') gps.arreter(); else gps.demarrer(); });
-  $('#proches').addEventListener('click', () => { Object.assign(S, { choisi: null, sigmet: null, proches: true }); tout(); });
+  $('#proches').addEventListener('click', () => { Object.assign(S, { choisi: null, danger: null, proches: true }); tout(); });
   $('#fiche').addEventListener('click', (e) => {
     const o = e.target.closest('[data-oaci]'), c = e.target.closest('[data-coupe]')?.dataset.coupe;
     if (e.target.closest('.fermer')) return choisir(null);
+    const x = e.target.closest('[data-extrait]'); if (x) { const t = S.danger.carte.t; S.danger = null; location.hash = 'temsi'; regler(t); pageTemsi.montrerExtrait(x.dataset.extrait.split(',').map(Number)); return; }
     if (o) return choisir(o.dataset.oaci, true);
     const n = e.target.closest('[data-brut]')?.dataset.brut; if (n) { brut = brut === n ? '' : n; majTerrain(actuelle()); $('#brut').scrollIntoView({ block: 'nearest' }); return; }
     if (!c) return;
@@ -292,13 +315,15 @@ terrains = (await (await fetch('fixe/terrains.json')).json()).terrains.map(([oac
 parCode = new Map(terrains.map((a) => [a.oaci, a]));
 if (demo) {
   $('#exemple').hidden = false; $('#exemple').textContent = demo === '1' ? 'DONNÉES D’EXEMPLE' : 'MODÈLE : DONNÉES D’EXEMPLE';
-  if (demo === '1') Object.assign(base, (await import('./demo.js')).donneesExemple(maint));
+  if (demo === '1') { const d = await import('./demo.js'); Object.assign(base, d.donneesExemple(maint)); temsi.exemple = true; temsi.cartes = d.temsiExemple(maint); }
 }
+await relire();
 carte = creerCarte($('#map'), terrains, {
   toucher: (c) => choisir(c),
-  sigmet: (l) => { Object.assign(S, { choisi: null, proches: false, sigmet: l }); tout(); },
+  danger: (zones, sigmets) => { Object.assign(S, { choisi: null, proches: false, danger: { zones, sigmets, carte: carteA(actuelle()) } }); tout(); },
   bouger: () => { if (gps.suivi) { gps.suivi = false; position(); } },
 });
+pageTemsi = creerPage($('#temsi'), { heure: actuelle, maintenant: () => maint, aller: (t) => { lecture(false); regler(t); }, change: tout });
 gps = creerPosition((complet) => { position(); if (complet && S.proches) fiche(); });
 await (demo === '1' ? null : charger());
 brancher(); page();

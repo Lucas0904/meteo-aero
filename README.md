@@ -1,6 +1,6 @@
 # Météo aéro
 
-METAR, TAF et SIGMET dessinés sur une carte et en coupe verticale, avec un curseur de temps de −6 h à +24 h.
+METAR, TAF, TEMSI et SIGMET dessinés sur une carte et en coupe verticale, avec un curseur de temps de −6 h à +24 h.
 Site : https://lucas0904.github.io/meteo-aero/ (une fois l'étape 1 faite). Pas de compte, pas de clé.
 
 ![Coupe verticale](captures/ordinateur-6-coupe.png)
@@ -34,13 +34,14 @@ Ce dépôt est public : le code et les captures sont visibles par tout le monde.
 
 | Écran | Contenu |
 |---|---|
-| Carte | Pastilles par catégorie (visibilité et plafond) ; de près, un disque par terrain avec son ciel. Anneau tireté : catégorie d'un BECMG, TEMPO ou PROB en cours. SIGMET : zones violettes, tiretées au-dessus du FL195 |
+| Carte | Pastilles par catégorie (visibilité et plafond) ; de près, un disque par terrain avec son ciel. Anneau tireté : catégorie d'un BECMG, TEMPO ou PROB en cours. Badges TS, CB, TCU : plein = METAR, blanc = TAF, tireté = TEMPO ou PROB. Fronts du TEMSI avec leur déplacement. Dangers : zones du TEMSI en bordeaux (givrage, turbulence, ondes, CB, TCU, MT OBSC), SIGMET en violet, tiretés au-dessus du FL195 ; détail au toucher |
 | Terrain | Le METAR ou le TAF dessiné, puis la coupe dans le temps. METAR et TAF bruts par bouton |
-| Coupe | De 2 terrains à autant que voulu : relief, nuages, précipitations, brume, vent, isotherme 0 °C |
+| Coupe | De 2 terrains à autant que voulu : relief, nuages, précipitations, brume, vent, isotherme 0 °C, zones et fronts du TEMSI traversés |
+| TEMSI | Carte d'origine à l'heure choisie, import d'un PDF ou d'une image, analyse des fronts du DWD, accès au dépôt privé |
 | Décoder | METAR, SPECI ou TAF collé à la main |
 | Sources | Origine et âge de chaque donnée |
 
-Étiquettes : `OBS` observé, `PREV` prévu, `SAT` satellite, `MODÈLE` modèle numérique, `PÉRIMÉ`, `INDISPO`, `QUOTA`, `NON LU` (groupe non reconnu).
+Étiquettes : `OBS` observé, `PREV` prévu, `SAT` satellite, `MODÈLE` modèle numérique, `INTERP` position calculée entre deux TEMSI, `CONTOUR NON LU`, `PÉRIMÉ`, `INDISPO`, `QUOTA`, `NON LU` (groupe non reconnu).
 
 ## Sources
 
@@ -52,10 +53,21 @@ Ce dépôt est public : le code et les captures sont visibles par tout le monde.
 | Relief | https://registry.opendata.aws/terrain-tiles/ | tuiles réduites dans `site/fixe/relief`, le reste en direct | fixe |
 | Terrains | https://ourairports.com/data/ | `site/fixe/terrains.json` | fixe |
 | Fond de carte | https://www.naturalearthdata.com/ | `site/fixe/fond.json` | fixe |
+| TEMSI France | Météo-France, par https://sofia-briefing.aviation-civile.gouv.fr/ | dépôt privé, ou fichier importé à la main | 3 h |
+| Analyse des fronts | https://opendata.dwd.de/weather/charts/analysis/ (© Deutscher Wetterdienst) | directement par le navigateur, au toucher | 6 h |
 
 Pluie en direct : la couche est prête (`site/js/radar.js`) et reste cachée tant que `donnees/radar.json` n'existe pas.
 
-TEMSI : lien vers SOFIA-Briefing dans la barre du bas. Le service AEROWEB de Météo-France est une piste ; ses conditions interdisent l'extraction répétée sans accord écrit, rien n'est branché dessus.
+## TEMSI
+
+Ce dépôt et ce site sont publics : ils ne contiennent aucun TEMSI. Deux façons d'en avoir un dans l'appli :
+
+- **À la main** : onglet **TEMSI**, bouton **SOFIA ↗**, télécharger la carte, puis **Importer** et choisir l'heure de validité. Le fichier reste sur l'appareil. La carte est affichée dans l'onglet ; ses fronts et ses zones ne sont pas lus.
+- **Automatique** : un dépôt privé récupère et lit les cartes, l'appli les lit avec un jeton GitHub limité à ce seul dépôt. Le mode d'emploi, clic par clic, est dans le README du dépôt privé. Le jeton est gardé dans le navigateur, envoyé seulement à https://api.github.com, et s'efface avec **Effacer le jeton**.
+
+Fronts : tracé plein à l'heure exacte d'une carte. Entre deux cartes, `INTERP` : tracé fin, position calculée entre les deux tracés, seulement si le même front est reconnu sur les deux. Après la dernière carte, le front reste où il est, au plus 1 h 30. Les zones ne sont jamais déplacées : elles valent 1 h 30 avant et après l'heure de leur carte. Dans la coupe, un front est un trait vertical : le TEMSI ne donne que sa position au sol.
+
+Le service AEROWEB de Météo-France est une piste ; ses conditions interdisent l'extraction répétée sans accord écrit, rien n'est branché dessus.
 
 ## Méthodes et limites
 
@@ -70,6 +82,7 @@ TEMSI : lien vers SOFIA-Briefing dans la barre du bas. Le service AEROWEB de Mé
 - **EUMETSAT** : service public sans clé ; les conditions pour un usage commercial ou en temps réel sont à vérifier avant toute commercialisation.
 - **Position** : demandée au toucher du bouton, utilisée sur l'appareil, jamais envoyée ni enregistrée.
 - **Hors ligne** : dernière copie gardée, avec son âge.
+- **PDF.js** (Apache-2.0, `site/vendor/pdfjs`) : chargé seulement à l'import d'un PDF.
 - **Carte graphique** : les nuages sont calculés en WebGL2 ; sans WebGL2, une version plus simple est dessinée.
 
 ## Travailler sur le code

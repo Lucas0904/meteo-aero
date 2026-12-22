@@ -6,6 +6,8 @@ import { lumiere } from './lumiere.js';
 import { isotherme, octas, profils, valeur } from './modele.js';
 import { visMin } from './terrain.js';
 import { barbe } from './barbe.js';
+import { front as dessinerFront, largeurSigne, signe } from './signes.js';
+import { enPieds, trancheDanger } from './temsi.js';
 
 const RAD = Math.PI / 180, MAX = 12000, PIED = 58, HAUT = 50, EP = { FEW: 24, SCT: 32, BKN: 42, OVC: 48, VV: 48 };
 /** Repère de la coupe : distance (NM) et altitude (ft) en pixels, et retour. */
@@ -32,7 +34,7 @@ export function etendues(vue, trajet, d0, d1, pas = 1.5) {
 }
 const groupeVent = (v) => (!v ? '' : v.calme ? '00000KT' : `${v.dir === 'VRB' ? 'VRB' : v.dir === null ? '///' : String(v.dir).padStart(3, '0')}${String(v.kt).padStart(2, '0')}${v.rafale ? `G${v.rafale}` : ''}KT`);
 
-export function dessinerCoupe(k, { trajet, sol: S, etats, t, sat, modele, futur }, ech) {
+export function dessinerCoupe(k, { trajet, sol: S, etats, t, sat, modele, futur, temsi }, ech) {
   const { g, w, h } = toile(k), q = repere(w, h, trajet), { y, sol } = q, m = trajet.point(trajet.total / 2), a = trajet.points[0], b = trajet.points.at(-1);
   const cap = Math.atan2((b.lon - a.lon) * Math.cos(m.lat * RAD), b.lat - a.lat) / RAD, lum = lumiere(t, m.lat, m.lon, cap - 90), enc = encre(lum), P = new Placeur(g, w, h), Z = zones(q, trajet, w);
   let pret = true; const nuit = lum.nuit > .5, d0 = q.d(0), d1 = q.d(w);
@@ -135,6 +137,25 @@ export function dessinerCoupe(k, { trajet, sol: S, etats, t, sat, modele, futur 
     if (!E || E.perime) P.ecrire(E ? 'PÉRIMÉ' : 'INDISPO', [[M, y(el + 2500)], [M, y(el + 2500) - 26], [M, y(el + 2500) + 26]], { t: 12, gras: 1, halo: enc.ombre });
     for (const c of couches(e)) if (c.ft === null) noms.push([c.code, xa, xb, y(el + 6000), 0, false]);
   });
+  // TEMSI : isotherme écrit, limites des zones traversées, fronts coupés
+  const signes = [], frontieres = [];
+  if (temsi?.heure) {
+    const X2 = (i) => q.x(trajet.total * i / (temsi.iso.length - 1)), hh = String(new Date(temsi.heure).getUTCHours()).padStart(2, '0'), l = temsi.iso.map((f, i) => (f === null || f < altSol(X2(i)) ? null : [X2(i), y(f)]));
+    g.save(); g.strokeStyle = nuit ? '#ffd3dc' : '#a3123a'; g.lineWidth = 1.6; g.setLineDash([2, 5]); g.lineCap = 'round'; g.beginPath(); l.forEach((p, i) => { if (p) g[i && l[i - 1] ? 'lineTo' : 'moveTo'](...p); }); g.stroke(); g.restore();
+    const c = l.filter(Boolean); if (!c.length && temsi.iso.some((f) => f !== null)) temsi.etiquette = [`0 °C SFC TEMSI ${hh}`, [.5, .3, .7].flatMap((f) => [40, 60, 80].map((n) => [w * f, ySol(w * f) - n]))]; if (c.length > 4) temsi.etiquette = [`0 °C TEMSI ${hh}`, [.62, .38, .8, .2, .5].map((f) => { const p = c[Math.floor((c.length - 1) * f)]; return [p[0], p[1] - 11]; })];
+    for (const { z, d0, d1 } of temsi.zones) {
+      const xa = q.x(d0), xb = q.x(d1), bas = z.base === null ? null : enPieds(z.base), haut = z.sommet === null ? null : Math.min(MAX, enPieds(z.sommet));
+      if (bas !== null && haut !== null && bas < MAX) {
+        const yh = y(haut), pied = (x) => Math.min(y(bas), ySol(x)); g.save(); g.strokeStyle = '#ffc3cf'; g.globalAlpha = z.fort ? .95 : .6; g.lineWidth = z.fort ? 1.8 : 1.1; g.setLineDash([7, 5]);
+        g.beginPath(); g.moveTo(xa, pied(xa)); g.lineTo(xa, yh); if (enPieds(z.sommet) <= MAX) g.lineTo(xb, yh); else g.moveTo(xb, yh); g.lineTo(xb, pied(xb)); if (bas > 0) for (let x = xb; x >= xa; x -= 4) g.lineTo(x, pied(x)); g.stroke(); g.restore();
+      }
+      signes.push({ z, xa: Math.max(xa, 50), xb: Math.min(xb, w - 6), yv: bas === null || haut === null || bas >= MAX ? y(MAX) + 16 : (y(Math.min(haut, MAX)) + Math.min(y(bas), sol)) / 2 });
+    }
+    for (const f of temsi.fronts) frontieres.push({ x: q.x(f.d), ...f });
+  }
+  for (const f of frontieres) {  // seule la position au sol est connue : trait vertical
+    const yb = ySol(f.x), yh = y(MAX) + 4; dessinerFront(g, [[f.x, yb], [f.x, (yb + yh) / 2], [f.x, yh]], { sous_type: f.front.sous_type, symboles_a_droite: f.avant }, f.leger, 6, true); P.bloquer(f.x - 9, yh, 18, yb - yh);
+  }
   // Pied
   g.textAlign = 'center'; g.textBaseline = 'middle';
   etats.forEach(({ terrain, etat: E }, i) => { P.ecrire(terrain.oaci, [[X[i], h - 40], [X[i] - 20, h - 40], [X[i] + 20, h - 40]], { t: 15, gras: 1 }); P.ecrire(groupeVent(E?.perime ? null : E?.etat.vent), [[X[i], h - 20], [X[i] - 14, h - 20], [X[i] + 14, h - 20]], { t: 11.5, c: '#cfdde0' }); });
@@ -147,6 +168,13 @@ export function dessinerCoupe(k, { trajet, sol: S, etats, t, sat, modele, futur 
     for (const f of [0, 1]) c.push([A + (B - A) * f, yb - ep * .36]);
     P.ecrire(s, c, { t: 12, c: enc.clair, halo: clair ? (nuit ? '#1b2a38c0' : '#3a566ac0') : enc.ombre });
   }
+  for (const { z, xa, xb, yv } of signes) {
+    const s = trancheDanger(z), l = largeurSigne(z); g.font = `11px ${POLICE}`; const L = l + (s ? g.measureText(s).width + 6 : 0);
+    const p = [0, -28, 28, -56, 56, -84, 84].flatMap((dy) => [.5, .25, .75, .1, .9].map((f) => [Math.max(50 + L / 2, Math.min(w - 6 - L / 2, xa + (xb - xa) * f)), yv + dy])).find(([x, v]) => P.libre(x - L / 2 - 2, v - 13, L + 4, 26));
+    if (!p) continue; P.bloquer(p[0] - L / 2 - 2, p[1] - 13, L + 4, 26); signe(g, z, p[0] - L / 2 + l / 2, p[1]);
+    if (s) { g.save(); g.font = `11px ${POLICE}`; g.textAlign = 'left'; g.textBaseline = 'middle'; g.lineWidth = 3.5; g.lineJoin = 'round'; g.strokeStyle = enc.ombre; g.strokeText(s, p[0] - L / 2 + l + 5, p[1] + .5); g.fillStyle = '#fff'; g.fillText(s, p[0] - L / 2 + l + 5, p[1] + .5); g.restore(); }
+  }
+  if (temsi?.etiquette) P.ecrire(temsi.etiquette[0], temsi.etiquette[1], { t: 11, halo: enc.ombre });
   P.ecrire('0 °C MODÈLE', [...iso0.filter((e, i) => i > 0), ...iso0.map(([x, v]) => [x, v + 28])], { t: 11, halo: enc.ombre });
   for (const [s, xa, xb, y0] of notes) P.ecrire(s, [.5, .3, .7, .15, .85].map((f) => [xa + (xb - xa) * f, y0]), { t: 11, halo: enc.ombre });
   graduations(g, w, y, 10, G, lum, false, true, P);
