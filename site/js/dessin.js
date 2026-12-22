@@ -26,6 +26,15 @@ export function poser(g, o, x0, base, lum, ech, alpha = 1) {
   g.save(); g.globalAlpha *= alpha; g.drawImage(im.c, x0 + im.x, base + im.y, im.w, im.h); g.restore();
   return true;
 }
+/** Comme poser, les bords latéraux et la base estompés : nuage vu par satellite, sans limite nette. */
+export function poserFondu(g, o, x0, base, lum, ech, alpha = 1) {
+  const im = nuage(o, lum, ech); if (!im) return false;
+  const k = document.createElement('canvas'), W = k.width = im.c.width, H = k.height = im.c.height, u = k.getContext('2d'); u.drawImage(im.c, 0, 0);
+  u.globalCompositeOperation = 'destination-in';
+  for (const [d, arrets] of [[u.createLinearGradient(0, 0, W, 0), [[0, 0], [.12, .12], [.32, 1], [.68, 1], [.88, .12], [1, 0]]], [u.createLinearGradient(0, 0, 0, H), [[0, 1], [.5, 1], [.85, .3], [1, 0]]]]) { for (const [p, a] of arrets) d.addColorStop(p, `rgba(0,0,0,${a})`); u.fillStyle = d; u.fillRect(0, 0, W, H); }
+  g.save(); g.globalAlpha *= alpha; g.drawImage(k, x0 + im.x, base + im.y, im.w, im.h); g.restore();
+  return true;
+}
 /** Précipitations d'un groupe de temps : { genre, force, averse, code } ou null. */
 export function precipitation(temps) {
   for (const w of temps || []) {

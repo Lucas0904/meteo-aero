@@ -36,7 +36,7 @@ Ce dépôt est public : le code et les captures sont visibles par tout le monde.
 |---|---|
 | Carte | Pastilles par catégorie (visibilité et plafond) ; de près, un disque par terrain avec son ciel. Anneau tireté : catégorie d'un BECMG, TEMPO ou PROB en cours. Badges TS, CB, TCU : plein = METAR, blanc = TAF, tireté = TEMPO ou PROB. Fronts du TEMSI avec leur déplacement. Dangers : zones du TEMSI en bordeaux (givrage, turbulence, ondes, CB, TCU, MT OBSC), SIGMET en violet, tiretés au-dessus du FL195. Orages observés par satellite : cellules RDT en orange (trait épais en développement, tireté en dissipation, flèche = 30 min de déplacement) et éclairs LI. Détail au toucher |
 | Terrain | Le METAR ou le TAF dessiné, puis la coupe dans le temps. METAR et TAF bruts par bouton |
-| Coupe | De 2 terrains à autant que voulu : relief, nuages, précipitations, brume, vent, isotherme 0 °C, zones et fronts du TEMSI traversés, cellules RDT coupées, éclairs |
+| Coupe | De 2 terrains à autant que voulu : relief, nuages, précipitations, brume, vent, isotherme 0 °C, zones et fronts du TEMSI traversés, cellules RDT coupées ; éclairs LI sur une bande sous le relief, sans altitude, un trait par foyer. Isotherme au-dessus de 12 000 ft : valeur en FL au bord. Enclume des CB étirée selon le vent du modèle |
 | TEMSI | Carte d'origine à l'heure choisie, import d'un PDF ou d'une image, analyse des fronts du DWD, accès au dépôt privé |
 | Décoder | METAR, SPECI ou TAF collé à la main |
 | Sources | Origine et âge de chaque donnée |

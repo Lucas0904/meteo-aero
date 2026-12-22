@@ -4,40 +4,50 @@ const VS = `#version 300 es
 in vec2 a;void main(){gl_Position=vec4(a,0,1);}`;
 const FS = `#version 300 es
 precision highp float;precision highp sampler3D;
-out vec4 O;uniform sampler3D N;uniform vec4 V;uniform vec4 C[16];uniform int nC,G;uniform vec3 S,sol,haut,bas;uniform float W,g,H;
+out vec4 O;uniform sampler3D N;uniform vec4 V;uniform vec4 C[16];uniform int nC,G;uniform vec3 S,sol,haut,bas;uniform float W,g,H,K;
 // Unités : l'épaisseur de la couche. x vers la droite, y vers le haut depuis la base, z vers l'observateur.
-vec4 cA,cB;
+vec4 cA,cB;float voile;
 float cel(vec4 c,vec3 p){ // c = centre, demi-largeur, hauteur, graine
   vec3 q=vec3((p.x-c.x)/c.y,p.y/c.z,p.z/min(c.y,1.25));
   float l=c.y/c.z;q.x=mix(q.x,sign(q.x)*q.x*q.x*q.x*q.x,smoothstep(1.2,3.5,l)*.75);
   return 1.-length(q);}
 float env(vec3 p){
   if(G==1){ // couche continue, amincie aux bords
-    float b=min(p.x,W-p.x),t=.80+.36*(texture(N,vec3(p.x*.045+g,.3,p.z*.03)).r-.5)-.42*exp(-max(b,0.)*.8);
+    float b=min(p.x,W-p.x);voile=smoothstep(-.33,.55,b);float t=.80+.36*(texture(N,vec3(p.x*.045+g,.3,p.z*.03)).r-.5)-.42*exp(-max(b,0.)*.8);
     return min(min((t-p.y)*1.7,p.y*3.+.45),b*.8+.05+.5*(texture(N,vec3(p.y*.2,g,p.z*.1)).g-.5))*.9;}
   if(G==2){ // TCU : dômes empilés, de plus en plus étroits
     float d=-1.;for(int i=0;i<5;i++){float t=float(i)/4.,R=min(W*.42,H*.5)*mix(1.,.62,t)*(.92+.16*sin(g*40.+t*11.));
       vec3 c=vec3(W*.5+W*.09*sin(g*23.+t*7.),mix(R*.35,H-R*.95,t),R*.25*cos(g*9.+t*5.));d=max(d,(1.-length(p-c)/R)*R/W*3.2);}
     return d;}
-  if(G==3){ // CB : socle large, bourgeons empilés, enclume nette étalée sous le vent
-    float u=p.y/H,d=1.-length(vec3((p.x-W*.5)/(W*.46),(p.y-H*.03)/(H*.10+W*.05),p.z/(W*.34)));
-    for(int i=0;i<10;i++){float t=float(i)/9.,s=g*37.+float(i)*2.4,R=W*mix(.34,.195,pow(t,.55))*(.92+.2*sin(s*1.7));
-      vec3 c=vec3(W*(.5+.10*(1.-.4*t)*sin(s)),H*(.07+.75*t),W*.10*cos(s*1.3));
-      d=max(d,1.-length((p-c)*vec3(1.,min(1.,W*.34/H*3.),1.))/R);}
-    d-=smoothstep(.88,1.,u)*2.;
-    float dx=(p.x-W*.53)/(W*.47),r=length(vec2(dx,p.z/(W*.36))),ep=W*(.085*(1.-r*r*.72)),cy=H*.955-W*.085+W*.02*r;
-    float en=min((1.-r)*2.6,1.25-abs(p.y-cy)/max(ep,.001)*1.1);
-    return max(d*1.15,en*.8);}
+  if(G==3){ // CB : tour qui s'évase, bourgeons sur les flancs, enclume fondue dans la tour et étirée sous le vent (K : -1 à 1)
+    float h1=fract(g*7.13),h2=fract(g*13.7),h3=fract(g*29.3),T=H*(.90+.08*h1),sg=h3>.5?1.:-1.,d=-1.;
+    float ax=W*(.5-.2*K),bx=W*(.02+.035*h2),t0=clamp(p.y/T,0.,1.);
+    #define AXE(t) (ax+bx*sin((t)*(3.+4.*h1)+g*20.)+W*.06*K*(t)*(t))
+    #define RAY(t) (W*(.125+.038*h2+.110*(t)*(t)+.035*exp(-(t)*8.)))
+    d=(1.-length(vec2(p.x-AXE(t0),p.z))/(RAY(t0)*.86))*.9;
+    for(int i=0;i<19;i++){float q=g*37.+float(i)*2.4,R;vec3 c;
+      if(i<15){float t=.04+.78*float(i)/14.;R=RAY(t);c=vec3(AXE(t)+R*.55*sin(q),T*t,R*.55*cos(q));R*=.66+.17*sin(q*1.7+g*9.);}
+      else{float k=float(i-15)/3.;R=W*(.113-.034*k)*(1.+.12*sin(q));c=vec3(ax+sg*W*(.18-.06*k+.02*sin(q)),T*(.04+(.13+.13*h2)*k),W*.05*cos(q));}  // tour secondaire
+      d=max(d,(1.-length(p-c)/R)*R/(W*.15));}
+    d-=smoothstep(.80,1.03,p.y/T)*.75;
+    vec3 b=p+vec3(g*31.,g*17.,g*5.);  // bourgeons
+    d+=(texture(N,b*.33).g-.55)*.55+(texture(N,b*.8).g-.55)*.28;
+    float x=(p.x-ax-W*.06*K)/W,av=max(0.,K),re=max(0.,-K),L=x>0.?.46+.30*av-.20*re:.46+.30*re-.20*av,r=length(vec2(x/L,p.z/(W*.42)));
+    float fi=texture(N,vec3(p.x*.09+g,p.y*.5,p.z*.25)).r-.5,ep=W*(.05+.17*exp(-r*r*5.)+.06*(1.-r)),yt=T-W*.03*r*r+W*.07*fi*r;
+    float en=min(min((yt-p.y)/(W*.05),(p.y-(yt-ep))/(W*.04+ep*.45)),(1.-r)*1.8)-smoothstep(.25,1.,r)*(.36-fi*3.4);
+    float k=clamp(.5+.5*(d-en*.5)/.3,0.,1.);
+    voile=1.-.88*smoothstep(.35,1.,r)*(1.-k);voile*=smoothstep(-.13,.45,min(p.x,W-p.x));  // bords de l'enclume : translucides
+    return mix(en*.5,d,k)+.22*k*(1.-k)-step(T,p.y)*(p.y-T)*3.-smoothstep(.10,-.10,min(p.x,W-p.x))*1.2;}
   return max(cel(cA,p),cel(cB,p));}
 float dens(vec3 p,bool fin){
   if(p.y<-.06)return 0.;
-  float e=env(p);if(e<(G==3?-.35:G==2?-.4:-.55))return 0.;
+  voile=1.;float e=env(p);if(e<(G==3?-.35:G==2?-.4:-.55))return 0.;
   float ec=G>1?.5:1.;vec3 q=p*ec*vec3(1.,1.12,1.);q+=vec3(g*31.,g*17.,g*5.);
   float gros=texture(N,q*.13).r,moy=texture(N,q*.29+.37).g;
-  float d=e*1.25+(gros-.52)*(G==1?.9:G==3?.45:.7)+(moy-.45)*(G>1?1.05:.62);
+  float d=e*1.25+(gros-.52)*(G==1?.9:G==3?.30:.7)+(moy-.45)*(G==3?.8:G>1?1.05:.62);
   if(fin){float f=texture(N,q*.71).b*.6+texture(N,q*1.55+.2).a*.4;d-=(1.-f)*.42*(1.-smoothstep(.25,1.1,d))-.10;}
   float base=G>1?smoothstep(-.03,.10,p.y):smoothstep(-.02,.11,p.y+(moy-.5)*.08);
-  return clamp(d*3.2,0.,1.)*base;}
+  return clamp(d*3.2,0.,1.)*base*voile;}
 void main(){
   vec2 u=gl_FragCoord.xy*V.zw+V.xy;
   cA=C[0];cB=C[0];float da=1e9,db=1e9;
@@ -99,7 +109,7 @@ function moteur() {
     g.bindBuffer(g.ARRAY_BUFFER, g.createBuffer()); g.bufferData(g.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), g.STATIC_DRAW); g.enableVertexAttribArray(0); g.vertexAttribPointer(0, 2, g.FLOAT, false, 0, 0);
     g.bindTexture(g.TEXTURE_3D, g.createTexture()); g.texImage3D(g.TEXTURE_3D, 0, g.RGBA8, 64, 64, 64, 0, g.RGBA, g.UNSIGNED_BYTE, bruit());
     for (const [a, b] of [['MIN_FILTER', 'LINEAR'], ['MAG_FILTER', 'LINEAR'], ['WRAP_S', 'REPEAT'], ['WRAP_T', 'REPEAT'], ['WRAP_R', 'REPEAT']]) g.texParameteri(g.TEXTURE_3D, g[`TEXTURE_${a}`], g[b]);
-    const u = {}; for (const n of ['V', 'C', 'nC', 'G', 'S', 'sol', 'haut', 'bas', 'W', 'g', 'H']) u[n] = g.getUniformLocation(p, n);
+    const u = {}; for (const n of ['V', 'C', 'nC', 'G', 'S', 'sol', 'haut', 'bas', 'W', 'g', 'H', 'K']) u[n] = g.getUniformLocation(p, n);
     k.addEventListener('webglcontextlost', () => { gl = undefined; images.clear(); voisines.clear(); });
     gl = { k, g, u };
   } catch (e) { console.warn(e); gl = null; }
@@ -131,12 +141,12 @@ export const enAttente = () => attente;
 export const lenteur = () => (faits > 2 ? cout / faits : 0);
 
 /**
- * Image d'une couche. o = { couv, genre, w, ep, graine } en px ; lum = lumiere() ; ech = points par px.
+ * Image d'une couche. o = { couv, genre, w, ep, graine, vent } en px (vent : étirement de l'enclume d'un CB, de -1 à 1) ; lum = lumiere() ; ech = points par px.
  * Renvoie { c, x, y, w, h } : à poser à (x0 + x, base + y). Calcul remis à plus tard : image voisine, ou null.
  */
 export function nuage(o, lum, ech = 1) {
   const G = o.genre === 'CB' ? 3 : o.genre === 'TCU' ? 2 : COUVERTURE[o.couv] === 1 ? 1 : 0;
-  const w = G > 1 ? o.w : Math.max(o.ep * 1.2, Math.round(o.w / 16) * 16), ep = o.ep, forme = [G, G ? '' : o.couv, w, ep, o.graine].join(), cle = `${forme},${ech},${lum.cle}`;
+  const w = G > 1 ? o.w : Math.max(o.ep * 1.2, Math.round(o.w / 16) * 16), ep = o.ep, forme = [G, G ? '' : o.couv, w, ep, o.graine, G === 3 ? o.vent || 0 : ''].join(), cle = `${forme},${ech},${lum.cle}`;
   const deja = images.get(cle);
   if (deja) { images.delete(cle); images.set(cle, deja); return deja; }
   if (budget <= 0) { attente = true; return voisines.get(forme) || null; }
@@ -150,7 +160,7 @@ export function nuage(o, lum, ech = 1) {
     g.viewport(0, 0, pw, ph); g.enable(g.SCISSOR_TEST); g.scissor(0, 0, pw, ph);
     g.uniform4f(u.V, X0, Y0, (X1 - X0) / pw, (Y1 - Y0) / ph); g.uniform4fv(u.C, cells.flat()); g.uniform1i(u.nC, cells.length); g.uniform1i(u.G, G);
     g.uniform3fv(u.S, lum.S); g.uniform3fv(u.sol, lum.soleil); g.uniform3fv(u.haut, lum.haut); g.uniform3fv(u.bas, lum.bas);
-    g.uniform1f(u.W, W); g.uniform1f(u.H, H); g.uniform1f(u.g, ((o.graine || 1) * .6180339) % 1);
+    g.uniform1f(u.W, W); g.uniform1f(u.H, H); g.uniform1f(u.K, o.vent || 0); g.uniform1f(u.g, ((o.graine || 1) * .6180339) % 1);
     g.drawArrays(g.TRIANGLES, 0, 3);
     im.c.getContext('2d').drawImage(k, 0, k.height - ph, pw, ph, 0, 0, pw, ph);
   } else volutes(im, G, cells, W, H, U, ech, lum, o.graine || 1);

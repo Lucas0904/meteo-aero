@@ -55,7 +55,7 @@ export function creerCarte(noeud, terrains, { toucher, danger, bouger }) {
   m.createPane('orages').style.cssText = 'z-index:580;pointer-events:none';
   m.createPane('fronts').style.cssText = 'z-index:590;pointer-events:none';
   // Boîtes occupées par les flèches des fronts : les signes des dangers les évitent
-  let occupe = [];
+  let occupe = [], foudres = [];
   const lignes = new Points((g) => {
     occupe = []; const f = etat.montre.fronts ? frontsA(etat.t) : null; if (!f) return;
     const px = ([x, y]) => { const p = m.latLngToContainerPoint([y, x]); return [p.x, p.y]; }, taille = m.getZoom() < 6 ? 6.5 : 8;
@@ -69,7 +69,7 @@ export function creerCarte(noeud, terrains, { toucher, danger, bouger }) {
 
   // Observé par satellite : cellules RDT (contour plein, tireté en dissipation) et éclairs
   const orage = new Points((g, t) => {
-    const o = etat.montre.dangers ? etat.orages : null; if (!o) return;
+    foudres = []; const o = etat.montre.dangers ? etat.orages : null; if (!o) return;
     const px = ([x, y]) => { const p = m.latLngToContainerPoint([y, x]); return [p.x, p.y]; }, z = m.getZoom();
     if (o.li?.etat === 'ok') { const a = m.latLngToContainerPoint([BORNES[1][0], BORNES[0][1]]), b = m.latLngToContainerPoint([BORNES[0][0], BORNES[1][1]]); g.imageSmoothingEnabled = z < 9; g.drawImage(o.li.image, a.x, a.y, b.x - a.x, b.y - a.y); }
     if (o.rdt?.etat === 'ok') for (const c of o.rdt.cellules) {
@@ -81,10 +81,11 @@ export function creerCarte(noeud, terrains, { toucher, danger, bouger }) {
         g.lineCap = 'round'; for (const [s, w] of [['#fffaf5d0', 4.4], ['#7c2d12', 1.8]]) { g.strokeStyle = s; g.lineWidth = w; g.beginPath(); g.moveTo(x, y); g.lineTo(X, Y); for (const k of [-1, 1]) { g.moveTo(X, Y); g.lineTo(X - Math.sin(a + k * .5) * 7, Y + Math.cos(a + k * .5) * 7); } g.stroke(); } g.lineCap = 'butt';
       }
     }
-    if (o.li?.etat === 'ok') { const vus = []; for (const f of o.li.foyers) { const [x, y] = px([f.lon, f.lat]); if (x < -9 || y < -9 || x > t.x + 9 || y > t.y + 9 || vus.some((v) => Math.hypot(v[0] - x, v[1] - y) < (z < 7 ? 26 : 44))) continue; vus.push([x, y]); foudre(g, x, y, z < 6 ? .8 : 1); } }
+    // Aucun signe à la place d’une pastille ou de son badge : la maille jaune reste visible
+    if (o.li?.etat === 'ok') { const vus = [], pastilles = etat.montre.terrains ? terrains.filter((a) => a.connu).map((a) => [...px([a.lon, a.lat]), !!etat.etatDe(a.oaci)?.dangers?.length]) : [], D = z >= 8 ? 26 : z >= 6.75 ? 22 : Math.max(4.5, z * 1.5 - 3.6); for (const f of o.li.foyers) { const [x, y] = px([f.lon, f.lat]); if (pastilles.some(([a, b, badge]) => Math.hypot(a - x, b - y) < 17 || (badge && x > a + D * .8 - 7 && x < a + D * .8 + 33 && y > b - D - 22 && y < b - D + 8))) continue; if (x < -9 || y < -9 || x > t.x + 9 || y > t.y + 9 || vus.some((v) => Math.hypot(v[0] - x, v[1] - y) < (z < 7 ? 26 : 44))) continue; vus.push([x, y]); foudres.push([x - 6, y - 8, 12, 16]); foudre(g, x, y, z < 6 ? .8 : 1); } }
   }, 'orages');
   const points = new Points((g, t) => {
-    const z = m.getZoom(), scenes = z >= 6.75, RS = z >= 8 ? 24 : 20, R = Math.max(4.5, Math.min(9, z * 1.5 - 3.6)), pris = occupe.map((o) => o.boite), vus = [];
+    const z = m.getZoom(), scenes = z >= 6.75, RS = z >= 8 ? 24 : 20, R = Math.max(4.5, Math.min(9, z * 1.5 - 3.6)), pris = [...occupe.map((o) => o.boite), ...foudres], vus = [];
     const libre = (x, y, w, h) => { if (pris.some((b) => x < b[0] + b[2] && b[0] < x + w && y < b[1] + b[3] && b[1] < y + h)) return false; pris.push([x, y, w, h]); return true; };
     if (etat.montre.terrains) for (const a of terrains) {
       if (!a.connu) continue;
@@ -130,11 +131,15 @@ export function creerCarte(noeud, terrains, { toucher, danger, bouger }) {
     }
     // TS, CB, TCU : plein = observé ; blanc = prévu ; blanc tireté = TEMPO, PROB ou BECMG
     g.font = '700 9.5px B612'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    const poses = [];
     for (const { p, e, n, r: q } of vus) {
       if (n === null) continue;
       const mot = (d) => (d.includes('orage') ? 'TS' : d.includes('CB') ? 'CB' : d.includes('TCU') ? 'TCU' : null), sur = mot(e.dangers), peut = sur ? null : ['TS', 'CB', 'TCU'].find((m) => [...e.transitions, ...e.temporaires].some((x) => mot(dangers(x.section.etat)) === m)), s = sur || peut;
       if (!s) continue;
-      const L = s.length * 6.6 + 6, D = q || R, [x, v] = [[p.x + D * .8, p.y - D - 13.5], [p.x - D * .8 - L, p.y - D - 13.5], [p.x + D * .8, p.y + D + .5]].find(([a, b]) => libre(a, b, L, 13)) || [p.x + D * .8, p.y - D - 13.5];
+      const L = s.length * 6.6 + 6, D = q ? q + 2 : R, d = D * .8, coin = [[d, -D - 13.5], [-d - L, -D - 13.5], [d, D + .5], [-d - L, D + .5], [D + 2, -6.5], [-D - 2 - L, -6.5], [-L / 2, -D - 15], [-L / 2, D + 2]].map(([a, b]) => [p.x + a, p.y + b]).find(([a, b]) => libre(a, b, L, 13));
+      const jumeau = !coin && poses.some((o) => o.s === s && o.sur === !!sur && Math.hypot(o.x - p.x, o.y - p.y) < 60);
+      if (jumeau) continue;  // regroupé avec le badge identique du terrain voisin
+      const [x, v] = coin || [p.x + d, p.y - D - 13.5]; if (!coin) pris.push([x, v, L, 13]); poses.push({ s, sur: !!sur, x: p.x, y: p.y });
       g.beginPath(); g.roundRect(x, v, L, 13, 3); g.fillStyle = e.src === 'OBS' ? '#5b3fb5' : '#fff'; g.fill(); g.lineWidth = 1.2; g.strokeStyle = '#5b3fb5'; g.setLineDash(peut ? [2.5, 2] : []); g.stroke(); g.setLineDash([]);
       g.fillStyle = e.src === 'OBS' ? '#fff' : '#5b3fb5'; g.fillText(s, x + L / 2, v + 7);
     }
@@ -188,10 +193,10 @@ export function creerCarte(noeud, terrains, { toucher, danger, bouger }) {
       const l = etat.montre.dangers ? sigmetsA(etat.t) : [], c = etat.montre.dangers ? carteA(etat.t) : null, cle = `${l.map((s) => `${s.fir}${s.numero}${s.debut}`).join()}|${c?.cle}${c?.t}|${(etat.vif || []).map((u) => u.id).join()}`;
       if (cle !== signature) {
         signature = cle; zones.clearLayers();
-        const vus = new Set(), tirets = { turbulence: '7 5', ondes: '7 5' };
+        const vus = new Set(), remplis = new Set(), tirets = { turbulence: '7 5', ondes: '7 5' };
         for (const u of dangersDe(c)) {  // une masse porte souvent plusieurs dangers : son contour n'est tracé qu'une fois
           const vif = etat.vif?.includes(u), k = JSON.stringify(u.trace[0] || ''); if (!u.contour || !u.trace.length || (vus.has(k) && !vif)) continue; vus.add(k);
-          if (vif && u.contour) L.polygon(u.polys.map((p) => p.map((r) => r.map(([x, y]) => [y, x]))), { stroke: false, fillColor: COULEUR_TEMSI, fillOpacity: .1, interactive: false }).addTo(zones);
+          if (vif && u.contour && !remplis.has(k)) remplis.add(k), L.polygon(u.polys.map((p) => p.map((r) => r.map(([x, y]) => [y, x]))), { stroke: false, fillColor: COULEUR_TEMSI, fillOpacity: .02, interactive: false }).addTo(zones);
           L.polyline(u.trace.map((r) => r.map(([x, y]) => [y, x])), { color: COULEUR_TEMSI, weight: vif ? 2.4 : 1, opacity: vif ? .95 : .38, dashArray: tirets[u.genre] || (u.renvoi ? '4 4' : null), interactive: false, smoothFactor: .6 }).addTo(zones);
         }
         const places = [], aire = (f) => Math.abs(f.reduce((a, p, i) => { const n = f[(i + 1) % f.length]; return a + p[0] * n[1] - n[0] * p[1]; }, 0));
