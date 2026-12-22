@@ -38,10 +38,11 @@ export function precipitation(temps) {
 export const orage = (e) => (e?.temps || []).some((w) => w.desc.includes('TS') && !w.voisinage);
 
 /** Voile de pluie entre un nuage et le sol. */
-export function voile(g, x0, x1, y0, y1, p, lum) {
+export function voile(g, x0, x1, y0, y1, p, lum, uni = false) {
   if (!p?.genre) return;
   const d = g.createLinearGradient(x0, 0, x1, 0), c = lum.nuit > .5 ? '150,175,196' : '88,112,134', a = Math.min(.55, .16 + .16 * p.force);
-  if (p.averse) for (let i = 0; i <= 12; i++) d.addColorStop(i / 12, `rgba(${c},${i === 0 || i === 12 ? 0 : a * (.55 + .75 * Math.abs(Math.sin(i * 2.4)))})`);
+  if (uni) d.addColorStop(0, `rgba(${c},${a})`);
+  else if (p.averse) for (let i = 0; i <= 12; i++) d.addColorStop(i / 12, `rgba(${c},${i === 0 || i === 12 ? 0 : a * (.55 + .75 * Math.abs(Math.sin(i * 2.4)))})`);
   else { d.addColorStop(0, `rgba(${c},0)`); d.addColorStop(.14, `rgba(${c},${a})`); d.addColorStop(.86, `rgba(${c},${a})`); d.addColorStop(1, `rgba(${c},0)`); }
   const L = Math.ceil(x1 - x0), H = Math.ceil(y1 - y0); if (L < 1 || H < 1) return;
   const k = document.createElement('canvas'); k.width = L; k.height = H; const o = k.getContext('2d'), f = o.createLinearGradient(0, 0, 0, Math.min(H, 34));  // naît dans le nuage

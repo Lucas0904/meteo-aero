@@ -1,7 +1,7 @@
 // Scène d'un terrain (METAR ou TAF à l'heure du curseur) et coupe temporelle.
-import { COUVERTURE } from './nuages.js';
+import { COUVERTURE, amasDe } from './nuages.js';
 import { POLICE, Placeur, brume, ciel, echelle, eclair, encre, etoiles, force, gouttes, graduations, manche, orage, poser, precipitation, toile, voile } from './dessin.js';
-import { couches, km, suite } from './donnees.js';
+import { base, couches, km, suite } from './donnees.js';
 import { REPERES, lumiere, palette, soleil } from './lumiere.js';
 import { barbe } from './barbe.js';
 
@@ -40,24 +40,24 @@ export function sceneTerrain(k, { terrain, e, t, pano, haut = 78 }, ech) {
 
   const alpha = e?.perime ? .4 : 1, base = l.filter((c) => c.ft !== null).map((c) => c.ft), plaf = l.filter((c) => c.ft !== null && COUVERTURE[c.couv] > .6).map((c) => c.ft);
   const p = precipitation(etat?.temps), yp = y(plaf.length ? Math.min(...plaf) : base.length ? Math.min(...base) : 4000);
-  const place = (c, y0, ep, pre = '', x0 = 0, x1 = w) => { const s = pre + c.code, m = [.5, .3, .7, .4, .6, .22, .8]; const dans = m.map((f) => [x0 + (x1 - x0) * f, y0 - ep * .36]), sous = m.map((f) => [x0 + (x1 - x0) * f, y0 + 11]), plein = COUVERTURE[c.couv] === 1 && !pre; P.ecrire(s, [...(plein ? [...dans, ...sous] : [...sous, ...dans]), ...m.map((f) => [x0 + (x1 - x0) * f, y0 - ep - 8])], { t: 12.5, c: plein ? enc.surNuage : enc.clair, halo: plein ? (lum.nuit > .6 ? '#8fa6b8b0' : '#ffffffa0') : enc.ombre }); };
+  const place = (c, y0, ep, pre = '', amas = []) => { const s = pre + c.code; if (amas.length) { const v = amas.filter((a) => a.x + 10 > 60 && a.x + 10 < w - 40).map((a) => ({ ...a, x: a.x + 10 })); if (P.ecrire(s, [...v.filter((a) => a.l > 90).map((a) => [a.x, y0 - a.h * .4]), ...v.map((a) => [a.x, y0 + 11]), ...v.map((a) => [a.x, y0 - a.h - 8]), ...v.map((a) => [a.x, y0 + 25])], { t: 12.5, c: enc.clair, halo: enc.ombre })) return; } const x0 = 0, x1 = w, m = [.5, .3, .7, .4, .6, .22, .8]; const dans = m.map((f) => [x0 + (x1 - x0) * f, y0 - ep * .36]), sous = m.map((f) => [x0 + (x1 - x0) * f, y0 + 11]), plein = COUVERTURE[c.couv] === 1 && !pre; P.ecrire(s, [...(plein ? [...dans, ...sous] : [...sous, ...dans]), ...m.map((f) => [x0 + (x1 - x0) * f, y0 - ep - 8])], { t: 12.5, c: plein ? enc.surNuage : enc.clair, halo: plein ? (lum.nuit > .6 ? '#8fa6b8b0' : '#ffffffa0') : enc.ombre }); };
   const noms = [];
   [...l].reverse().forEach((c, i) => {
     if (c.ft === null) { noms.push([c, null]); return; }
     const ep = EP[c.couv] || 40, y0 = Math.max(haut + ep * .6, y(c.ft));
     if (c.genre) { const cb = c.genre === 'CB', H = cb ? Math.max(120, y0 - haut * .55) : Math.max(74, (y0 - haut) * .5), L = cb ? Math.min(w * .62, 250) : Math.min(w * .3, 120); pret = poser(g, { genre: c.genre, w: Math.round(L), ep: Math.round(H / 8) * 8, graine: gr + i }, w * .66 - L / 2, y0, lum, ech, alpha) && pret; }
     const plein = COUVERTURE[c.couv] === 1; pret = poser(g, { couv: c.couv, w: plein ? w + 140 : w - 20, ep, graine: gr + i * 3 + c.ft % 7 }, plein ? -70 : 10, y0, lum, ech, alpha) && pret;
-    noms.push([c, y0, ep]);
+    noms.push([c, y0, ep, '', plein ? [] : amasDe({ couv: c.couv, w: w - 20, ep, graine: gr + i * 3 + c.ft % 7 })]);
   });
   if (p) voile(g, -w * .2, w * 1.2, yp - 4, sol, p, lum);
   // TEMPO, PROB, BECMG : transparents, base en tirets
   for (const x of [...(e?.transitions || []), ...(e?.temporaires || [])]) for (const c of couches(x.section.etat)) {
     if (c.ft === null) continue;
     const ep = EP[c.couv] || 40, y0 = Math.max(haut + ep * .6, y(c.ft)); pret = poser(g, { couv: c.couv, w: w - 20, ep, graine: gr + c.ft % 11 + 5 }, 10, y0, lum, ech, .42) && pret;
-    g.save(); g.setLineDash([6, 5]); g.strokeStyle = '#eef5f9b0'; g.beginPath(); g.moveTo(54, y0 + 2); g.lineTo(w - 10, y0 + 2); g.stroke(); g.restore(); noms.push([c, y0, ep, `${titre(x.section)} `]);
+    g.save(); g.setLineDash([6, 5]); g.strokeStyle = '#eef5f9b0'; g.beginPath(); g.moveTo(54, y0 + 2); g.lineTo(w - 10, y0 + 2); g.stroke(); g.restore(); noms.push([c, y0, ep, `${titre(x.section)} `, amasDe({ couv: c.couv, w: w - 20, ep, graine: gr + c.ft % 11 + 5 })]);
   }
   const f = force(vis), yv = l.some((c) => c.couv === 'VV') ? haut : Math.max(haut, Math.min(y(f > .7 ? 500 : 1500), sol - 40)); brume(g, 0, w, yv, h, f, lum);
-  for (const [c, y0, ep, pre] of noms) if (y0 === null) P.ecrire(c.code, [[w * .5, haut + 4], [w * .7, haut + 4], [w * .3, haut + 4]], { t: 12.5, halo: enc.ombre }); else place(c, y0, ep, pre);
+  for (const [c, y0, ep, pre, amas] of noms) if (y0 === null) P.ecrire(c.code, [[w * .5, haut + 4], [w * .7, haut + 4], [w * .3, haut + 4]], { t: 12.5, halo: enc.ombre }); else place(c, y0, ep, pre, amas);
   const cl = { t: 12.5, halo: enc.ombre };
   if (etat) {
     if (!l.length) P.ecrire(etat.cavok ? 'CAVOK' : etat.ciel || 'NON LU', [[w * .5, y(3500)]], { ...cl, t: 15 });
@@ -100,65 +100,71 @@ export function rubans(segments) {
   }
   return out;
 }
-/** Coupe temporelle : l'heure en abscisse, l'altitude (sol) en ordonnée. */
+let socle = null;  // partie fixe de la dernière bande dessinée : seuls le curseur et les codes changent quand on glisse
+/** Coupe temporelle : l'heure en abscisse, l'altitude (sol) en ordonnée. Codes : groupes en cours au curseur, et plafond le plus bas. */
 export function coupeTemps(k, { terrain, t, maint, t0, t1 }, ech) {
-  const { g, w, h } = toile(k), bas = h - 54, y = echelle(20, bas, 10000), X = (q) => (q - t0) / (t1 - t0) * w, S = suite(terrain.oaci, t0, t1, maint);
-  const P = new Placeur(g, w, h), enc = encre(palette(-12)), gr = graine(terrain.oaci) + 40; let pret = true;
+  const { g, w, h, r } = toile(k), bas = h - 54, cle = [terrain.oaci, w, h, r, maint, base.metar?.maj, base.taf?.maj].join();
+  if (socle?.cle !== cle || !socle.pret || socle.ech < ech) socle = { ...fondTemps(terrain, w, h, r, bas, maint, t0, t1, ech), cle, ech };
+  g.drawImage(socle.c, 0, 0, w, h);
+  const { S, R, V, X, y } = socle, P = new Placeur(g, w, h), ombre = '#08121cb0', xc = Math.max(1, Math.min(w - 1, X(t)));
+  if (!S.some((s) => s.src === 'PREV')) P.ecrire('TAF INDISPO', [[X(maint) + (w - X(maint)) / 2, y(2500)]], { t: 13, halo: ombre });
+  g.fillStyle = '#ffffff55'; g.fillRect(X(maint), 0, 1, bas);
+  g.fillStyle = '#ffb938'; g.fillRect(xc - 1, 0, 2, bas); g.beginPath(); g.arc(xc, bas, 6, 0, 7); g.fill(); P.bloquer(xc - 2, 0, 4, bas);
+  const actif = (z) => z.debut <= t && t < z.fin, ftA = (z, q) => (z.pas.find((p) => q < p.fin) || z.pas.at(-1)), o = { t: 11, halo: ombre };
+  const ecrire = (s, x0, x1, ys, pres) => {
+    g.font = `11px ${POLICE}`; const L = g.measureText(s).width / 2 + 6, xs = pres ? [xc + L, xc - L] : [(x0 + x1) / 2, x0 + L, x1 - L];
+    return P.ecrire(s, ys.flatMap((v) => xs.map((x) => [Math.max(L, Math.min(w - L, x)), v])), o);
+  };
+  const plafonds = R.filter((z) => COUVERTURE[z.couv] > .6 && z.fin > maint).sort((a, b) => Math.min(...a.pas.map((p) => p.ft)) - Math.min(...b.pas.map((p) => p.ft)));
+  for (const z of R.filter(actif).sort((a, b) => ftA(a, t).ft - ftA(b, t).ft).slice(0, 5)) { const p = ftA(z, t), ep = (EP[z.couv] || 36) * .62; ecrire(z.pre + p.code, 0, 0, [y(p.ft) - ep * .35, y(p.ft) + 9, y(p.ft) - ep - 6, y(p.ft) + 22, y(p.ft) - ep - 19], true); }
+  for (const v of V.filter((v) => v.q && actif(v)).slice(0, 3)) ecrire(v.q, 0, 0, [bas - 9, bas - 22, bas - 35, bas - 48], true);
+  const z = plafonds[0];
+  if (z && !actif(z)) { const p = [...z.pas].sort((a, b) => a.ft - b.ft)[0], ep = (EP[z.couv] || 36) * .62; ecrire(z.pre + p.code, X(z.debut), X(z.fin), [y(p.ft) + 9, y(p.ft) - ep - 6, y(p.ft) - ep - 19], false); }
+  return socle.pret;
+}
+function fondTemps(terrain, w, h, r, bas, maint, t0, t1, ech) {
+  const c = document.createElement('canvas'); c.width = Math.round(w * r); c.height = Math.round(h * r); const g = c.getContext('2d'); g.scale(r, r);
+  const y = echelle(20, bas, 10000), X = (q) => (q - t0) / (t1 - t0) * w, net = (v) => Math.round(v * r) / r, S = suite(terrain.oaci, t0, t1, maint), gr = graine(terrain.oaci) + 40; let pret = true;
   const hs = (x) => soleil(t0 + x / w * (t1 - t0), terrain.lat, terrain.lon).h;
-  for (let x = 0; x < w; x += 2) ciel(g, x, 2.5, 0, bas, palette(hs(x + 1)));
-  g.font = `10px ${POLICE}`; g.textBaseline = 'middle';
+  for (let x = 0; x < c.width; x++) ciel(g, x / r, 1 / r, 0, bas, palette(hs(x / r)));
   for (const a of [1000, 2000, 3000, 5000]) { g.fillStyle = '#ffffff1f'; g.fillRect(0, y(a), w, 1); }
-  // Précipitations
+  // Précipitations : un seul voile par période, sans joint
   const R0 = [];
-  for (const s of S) { const p = s.src && !s.perime && precipitation(s.etat.temps); if (!p) continue; const u = R0.at(-1); if (u?.p.code === p.code && u.fin === s.debut) u.fin = s.fin; else R0.push({ p, etat: s.etat, debut: s.debut, fin: s.fin }); }
-  for (const s of R0) { const { p } = s, f = couches(s.etat).filter((c) => c.ft !== null).map((c) => c.ft), y0 = y(f.length ? Math.min(...f) : 3000), l = palette(Math.round(hs((X(s.debut) + X(s.fin)) / 2))); voile(g, X(s.debut), X(s.fin), y0, bas, p, l); gouttes(g, X(s.debut), X(s.fin), y0, () => bas, { ...p, force: p.force * .8 }, 0, l, .12, s.debut % 97); }
+  for (const s of S) { const p = s.src && !s.perime && precipitation(s.etat.temps); if (!p?.genre) continue; const u = R0.at(-1); if (u && u.fin === s.debut && u.p.genre === p.genre) { u.fin = s.fin; if (p.force > u.p.force) u.p = p; } else R0.push({ p, etat: s.etat, debut: s.debut, fin: s.fin }); }
+  for (const s of R0) { const f = couches(s.etat).filter((c) => c.ft !== null).map((c) => c.ft), y0 = y(f.length ? Math.min(...f) : 3000), l = palette(Math.round(hs((X(s.debut) + X(s.fin)) / 2))), a = net(X(s.debut)), b = net(X(s.fin)); voile(g, a, b, y0, bas, s.p, l, true); gouttes(g, a, b, y0, () => bas, { ...s.p, force: s.p.force * .8 }, 0, l, .12, s.debut % 97); }
   const R = rubans(S);
-  // Nuages, colonne par colonne : hauteur du créneau, lumière de l'heure
-  for (const [i, r] of R.entries()) {
-    const x0 = Math.max(0, X(r.debut)), x1 = Math.min(w, X(r.fin)), L = x1 - x0, ep = Math.round((EP[r.couv] || 36) * .62); if (L < 3) continue;
-    const yPas = (q) => { const T = t0 + q / w * (t1 - t0); return Math.max(ep + 6, y((r.pas.find((p) => T < p.fin) || r.pas.at(-1)).ft)); };
+  // Nuages : une image par ruban, éclairée d'un bout à l'autre, puis posée par colonnes d'un point exactement
+  for (const [i, z] of R.entries()) {
+    const x0 = Math.max(0, X(z.debut)), x1 = Math.min(w, X(z.fin)), L = x1 - x0, ep = Math.round((EP[z.couv] || 36) * .62); if (L < 3) continue;
+    const yPas = (q) => { const T = t0 + q / w * (t1 - t0); return Math.max(ep + 6, y((z.pas.find((p) => T < p.fin) || z.pas.at(-1)).ft)); };
     const yDe = (q) => { let s = 0; for (let k = -3; k <= 3; k++) s += yPas(Math.max(x0, Math.min(x1 - .1, q + 3 * k))); return s / 7; };
-    const LL = Math.max(L, ep * 1.3), dx = (L - LL) / 2; g.save(); g.globalAlpha = r.pre ? .45 : 1;
-    const bord = ep * .4 + (LL - L) / 2, c0 = Math.max(0, x0 - bord), c1 = Math.min(w, x1 + bord), images = new Map();
-    for (let x = c0; x < c1; x += 3) {
-      const s = Math.max(-12, Math.min(17.9, hs(x))); let n = 0; while (n < REPERES.length - 2 && s >= REPERES[n + 1]) n++;
-      const f = (s - REPERES[n]) / (REPERES[n + 1] - REPERES[n]), yb = yDe(Math.max(x0, Math.min(x1, x))), a1 = g.globalAlpha, dehors = Math.max(x0 - x - 3, x + 3 - x1, 0), a0 = a1 * Math.max(0, 1 - dehors / bord);
-      for (const [m, a] of [[n, 1], [n + 1, f]]) {
-        if (a < .04) continue;
-        const cle = m; if (!images.has(cle)) { const o = document.createElement('canvas'); o.width = Math.ceil((LL + 2 * ep) * 1.5); o.height = Math.ceil(ep * 1.9 * 1.5); const q = o.getContext('2d'); q.scale(1.5, 1.5); const ok = poser(q, { couv: r.couv, w: LL, ep, graine: gr + i }, ep, ep * 1.7, palette(REPERES[m]), ech); pret = ok && pret; images.set(cle, ok ? o : null); }
-        const o = images.get(cle); if (!o) continue;
-        const sx = (x - x0 - dx + ep) * 1.5, l = Math.min(3.2, c1 - x + .2); if (sx < 0 || sx + l * 1.5 > o.width) continue;
-        g.globalAlpha = a0 * a; g.drawImage(o, sx, 0, l * 1.5, o.height, x, yb - ep * 1.7, l, ep * 1.9);
-      }
-      g.globalAlpha = a1;
+    const LL = Math.max(L, ep * 1.3), H1 = Math.ceil(ep * 1.9 * r), W1 = Math.ceil((LL + 2 * ep) * r), g0 = Math.round((x0 + (L - LL) / 2 - ep) * r), monter = document.createElement('canvas'); monter.width = W1; monter.height = H1;
+    const m = monter.getContext('2d'), hh = (px) => Math.max(-12, Math.min(17.9, hs((g0 + px) / r))), bord = ep * .4 + (LL - L) / 2, pas = Math.max(1, Math.floor(W1 / 40));
+    for (let n = 0; n < REPERES.length; n++) {  // chaque lumière, fondue avec ses voisines (les poids font 1 partout)
+      const poids = (px) => { const s = hh(px), a = REPERES[n - 1] ?? -99, b = REPERES[n], c = REPERES[n + 1] ?? 99; return s < b ? Math.max(0, (s - a) / (b - a)) * (n ? 1 : 0) || (s === b ? 1 : 0) : Math.max(0, 1 - (s - b) / (c - b)); };
+      const pts = []; for (let px = 0; px <= W1; px += pas) pts.push([px / W1, n === 0 && hh(px) <= REPERES[0] ? 1 : n === REPERES.length - 1 && hh(px) >= REPERES[n] ? 1 : poids(px)]);
+      if (pts.every((p) => p[1] < .02)) continue;
+      const o = document.createElement('canvas'); o.width = W1; o.height = H1; const q = o.getContext('2d'); q.save(); q.scale(r, r); const ok = poser(q, { couv: z.couv, w: LL, ep, graine: gr + i }, ep, ep * 1.7, palette(REPERES[n]), ech); q.restore(); pret = ok && pret; if (!ok) continue;
+      const d = q.createLinearGradient(0, 0, W1, 0); for (const [u, a] of pts) d.addColorStop(Math.min(1, u), `rgba(0,0,0,${a})`);
+      q.globalCompositeOperation = 'destination-in'; q.fillStyle = d; q.fillRect(0, 0, W1, H1); m.globalCompositeOperation = 'lighter'; m.drawImage(o, 0, 0);
     }
+    g.save(); g.setTransform(1, 0, 0, 1, 0, 0); const plein = z.pre ? .45 : 1;
+    for (let px = 0; px < W1; px++) { const X1 = g0 + px, x = X1 / r; if (X1 < 0 || X1 >= c.width) continue; g.globalAlpha = plein * Math.max(0, 1 - Math.max(x0 - x, x - x1, 0) / bord); if (g.globalAlpha > .01) g.drawImage(monter, px, 0, 1, H1, X1, Math.round((yDe(Math.max(x0, Math.min(x1, x))) - ep * 1.7) * r), 1, H1); }
     g.restore();
-    if (r.genre) { const xm = (x0 + x1) / 2, cb = r.genre === 'CB', yb = yDe(xm), L2 = Math.min(cb ? 96 : 44, L * (cb ? 1.1 : .7)); if (L2 > 16) pret = poser(g, { genre: r.genre, w: Math.round(L2 / 8) * 8, ep: Math.round(Math.max(40, (yb - 16) * (cb ? 1 : .55)) / 8) * 8, graine: gr + i }, xm - L2 / 2, yb, palette(Math.round(hs(xm) / 3) * 3), ech, r.pre ? .5 : 1) && pret; }
-    if (r.pre) { g.save(); g.setLineDash([5, 4]); g.strokeStyle = '#eef5f9b0'; g.beginPath(); for (let x = x0; x <= x1; x += 3) g.lineTo(x, yDe(x) + 2); g.stroke(); g.restore(); }
+    if (z.genre) { const xm = (x0 + x1) / 2, cb = z.genre === 'CB', yb = yDe(xm), L2 = Math.min(cb ? 96 : 44, L * (cb ? 1.1 : .7)); if (L2 > 16) pret = poser(g, { genre: z.genre, w: Math.round(L2 / 8) * 8, ep: Math.round(Math.max(40, (yb - 16) * (cb ? 1 : .55)) / 8) * 8, graine: gr + i }, xm - L2 / 2, yb, palette(Math.round(hs(xm) / 3) * 3), ech, z.pre ? .5 : 1) && pret; }
+    if (z.pre) { g.save(); g.setLineDash([5, 4]); g.strokeStyle = '#eef5f980'; g.beginPath(); for (let x = x0; x <= x1; x += 3) g.lineTo(x, yDe(x) + 2); g.stroke(); g.restore(); }
   }
   // Visibilité
   const V = [];
   for (const s of S) {
     if (!s.src || s.perime) continue;
-    const v = visMin(s.etat), f = force(v), l = palette(Math.round(hs((X(s.debut) + X(s.fin)) / 2))); if (f) brume(g, X(s.debut), X(s.fin) + .5, y(f > .7 ? 500 : 1100), bas, f, l);
-    const q = f || autres(s.etat) ? `${s.etat.cavok ? '' : texteVis(s.etat)} ${autres(s.etat)}`.trim() : ''; if (V.at(-1)?.q === q && V.at(-1).fin === s.debut) V.at(-1).fin = s.fin; else V.push({ q, debut: s.debut, fin: s.fin });
-    for (const x of [...s.temporaires, ...s.transitions]) { const e = x.section.etat, u = `${texteVis(e) === '9999' ? '' : texteVis(e)} ${autres(e)}`.trim(), z = V.find((n) => n.sec === x.section); if (!u) continue; if (z) z.fin = s.fin; else V.push({ q: `${titre(x.section)} ${u}`, sec: x.section, debut: s.debut, fin: s.fin }); const ft = force(visMin(e)); if (ft) brume(g, X(s.debut), X(s.fin) + .5, y(ft > .7 ? 500 : 1100), bas, ft * .4, l); }
+    const a = net(X(s.debut)), b = net(X(s.fin)), f = force(visMin(s.etat)), l = palette(Math.round(hs((a + b) / 2))); if (f) brume(g, a, b, y(f > .7 ? 500 : 1100), bas, f, l);
+    const q = f || autres(s.etat) ? `${s.etat.cavok ? '' : texteVis(s.etat)} ${autres(s.etat)}`.trim() : ''; if (V.at(-1)?.q === q && V.at(-1).fin === s.debut && !V.at(-1).sec) V.at(-1).fin = s.fin; else V.push({ q, debut: s.debut, fin: s.fin });
+    for (const x of [...s.temporaires, ...s.transitions]) { const e = x.section.etat, u = `${texteVis(e) === '9999' ? '' : texteVis(e)} ${autres(e)}`.trim(), n = V.find((v) => v.sec === x.section); if (!u) continue; if (n) n.fin = s.fin; else V.push({ q: `${titre(x.section)} ${u}`, sec: x.section, debut: s.debut, fin: s.fin }); const ft = force(visMin(e)); if (ft) brume(g, a, b, y(ft > .7 ? 500 : 1100), bas, ft * .4, l); }
   }
   // Sol, heures, vent
-  g.fillStyle = '#0f1c28'; g.fillRect(0, bas, w, h - bas); g.textAlign = 'center'; g.font = `11px ${POLICE}`; g.fillStyle = '#c3d0da';
+  g.fillStyle = '#0f1c28'; g.fillRect(0, bas, w, h - bas); g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `11px ${POLICE}`; g.fillStyle = '#c3d0da';
   for (let q = Math.ceil(t0 / H / 3) * 3 * H; q <= t1; q += 3 * H) if (X(q) > 10 && X(q) < w - 10) { g.fillRect(X(q), bas, 1, 4); g.fillText(String(new Date(q).getUTCHours()).padStart(2, '0'), X(q), bas + 12); }
-  let xv = -99; for (const s of S) { const v = s.src && !s.perime && s.etat.vent; const x = Math.max(14, X(s.debut) + 8); if (v && x - xv > 26 && X(s.fin) - X(s.debut) > 5) { barbe(g, x, bas + 30, v.calme ? 0 : typeof v.dir === 'number' ? v.dir : null, v.kt, 15, '#e6eff5'); xv = x; } }
-  if (!S.some((s) => s.src === 'PREV')) P.ecrire('TAF INDISPO', [[X(maint) + (w - X(maint)) / 2, y(2500)]], { t: 13, halo: enc.ombre });
-  g.fillStyle = '#ffffff55'; g.fillRect(X(maint), 0, 1, bas);
-  const xc = Math.max(1, Math.min(w - 1, X(t))); g.fillStyle = '#ffb938'; g.fillRect(xc - 1, 0, 2, bas); g.beginPath(); g.arc(xc, bas, 6, 0, 7); g.fill();
-  // Codes, une fois par couche
-  R.sort((a, b) => !!a.pre - !!b.pre || (b.fin - b.debut) - (a.fin - a.debut));
-  for (const r of R) {
-    const x0 = Math.max(0, X(r.debut)), x1 = Math.min(w, X(r.fin)), ep = (EP[r.couv] || 36) * .62, c = [];
-    for (const f of [.5, .3, .7, .15, .85]) { const x = Math.max(34, Math.min(w - 34, x0 + (x1 - x0) * f)), T = t0 + (x0 + (x1 - x0) * f) / w * (t1 - t0), p = r.pas.find((q) => T < q.fin) || r.pas.at(-1); c.push([x, y(p.ft) + 9, p], [x, y(p.ft) - ep - 6, p]); }
-    if (r.src === 'OBS' && x1 - x0 < 30) continue;
-    for (const [x, yy, p] of c) if (P.ecrire(r.pre + p.code, [[x, yy]], { t: 10.5, halo: enc.ombre })) break;
-  }
-  for (const v of V) if (v.q && X(v.fin) - X(v.debut) > 14) { const x = Math.max(36, Math.min(w - 36, (X(v.debut) + X(v.fin)) / 2)); P.ecrire(v.q, [[x, bas - 9], [x, bas - 22], [x, bas - 35]], { t: 10.5, halo: enc.ombre }); }
-  return pret;
+  let xv = -99; for (const s of S) { const v = s.src && !s.perime && s.etat.vent, x = Math.max(14, X(s.debut) + 8); if (v && x - xv > 26 && X(s.fin) - X(s.debut) > 5) { barbe(g, x, bas + 30, v.calme ? 0 : typeof v.dir === 'number' ? v.dir : null, v.kt, 15, '#e6eff5'); xv = x; } }
+  return { c, S, R, V, X, y, pret };
 }

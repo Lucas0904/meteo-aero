@@ -1,5 +1,5 @@
 // Coupe verticale entre terrains : relief réel, nuages des METAR et TAF, satellite entre les terrains, isotherme du modèle.
-import { COUVERTURE } from './nuages.js';
+import { COUVERTURE, amasDe } from './nuages.js';
 import { POLICE, Placeur, brume, ciel, echelle, eclair, encre, etoiles, force, gouttes, graduations, manche, orage, poser, precipitation, toile, voile } from './dessin.js';
 import { couches, km } from './donnees.js';
 import { lumiere } from './lumiere.js';
@@ -52,21 +52,36 @@ export function dessinerCoupe(k, { trajet, sol: S, etats, t, sat, modele, futur 
   }
   // Satellite : entre les terrains seulement pour les couches basses, partout pour les couches hautes
   const notes = [];
-  if (sat?.etat === 'ok') for (const [i, e] of etendues(sat, trajet, d0, d1).entries()) {
-    const xa = Math.max(-30, q.x(e.d0)), xb = Math.min(w + 30, q.x(e.d1)); if (xb - xa < 14) continue;
-    const mil = (e.d0 + e.d1) / 2, pres = etats.map((s, n) => ({ s, n, d: Math.abs(trajet.etapes[n] - mil) })).filter((s) => s.s.etat && s.d < 45).sort((u, v) => u.d - v.d)[0];
-    const c = pres && couches(pres.s.etat.etat).filter((n) => n.ft !== null && !n.genre).sort((u, v) => COUVERTURE[v.couv] - COUVERTURE[u.couv] || u.ft - v.ft)[0], bs = c ? pres.s.terrain.altitude + c.ft : null;
-    if (e.sommet !== null && (bs === null || e.sommet > bs + 6000)) {  // couche haute, base inconnue : fondue vers le bas
-      const ep = 34, L = xb - xa, o = document.createElement('canvas'); o.width = Math.ceil((L + 40) * 1.5); o.height = 96 * 1.5; const u = o.getContext('2d'); u.scale(1.5, 1.5);
-      const ok = poser(u, { couv: 'OVC', w: L, ep, graine: 60 + i }, 20, 60, lum, ech); pret = ok && pret; if (!ok) continue;
-      u.globalCompositeOperation = 'destination-in'; const v = u.createLinearGradient(0, 22, 0, 62); v.addColorStop(0, '#000'); v.addColorStop(.35, '#000'); v.addColorStop(1, '#0000'); u.fillStyle = v; u.fillRect(0, 0, L + 40, 96);
-      const yt = Math.max(30, y(Math.min(e.sommet, MAX * 1.12))); g.save(); g.globalAlpha = .62; g.drawImage(o, xa - 20, yt - 34, L + 40, 96); g.restore();
-      if (L > 50) notes.push([`SAT TOP ${String(e.sommet / 100).padStart(3, '0')}`, Math.max(xa, 0), Math.min(xb, w), yt + 4]);
-    } else if (bs !== null) {
-      const trous = [[xa, xb]]; for (const [u, v] of Z) for (let n = trous.length - 1; n >= 0; n--) { const [p, r] = trous[n]; if (v <= p || u >= r) continue; trous.splice(n, 1, ...[[p, u], [v, r]].filter((z) => z[1] - z[0] > 14)); }
-      const top = e.sommet !== null && e.sommet > bs + 300 ? e.sommet : null, ep = Math.round(top ? Math.max(20, Math.min(110, y(bs) - y(top))) / 4 : 9) * 4;
-      for (const [p, r] of trous) { pret = poser(g, { couv: 'OVC', w: r - p + 24, ep, graine: 80 + i }, p - 12, y(bs), lum, ech, .5) && pret; if (top && r - p > 60) notes.push([`SAT TOP ${String(top / 100).padStart(3, '0')}`, p, r, y(bs) - ep * .5]); }
+  if (sat?.etat === 'ok') {
+    const groupes = [];
+    for (const e of etendues(sat, trajet, d0, d1)) {
+      const xa = Math.max(-30, q.x(e.d0)), xb = Math.min(w + 30, q.x(e.d1)), mil = (e.d0 + e.d1) / 2; if (xb <= xa) continue;
+      const pres = etats.map((s, n) => ({ s, d: Math.abs(trajet.etapes[n] - mil) })).filter((s) => s.s.etat && !s.s.etat.perime && s.d < 45).sort((u, v) => u.d - v.d)[0];
+      const c = pres && couches(pres.s.etat.etat).filter((n) => n.ft !== null && !n.genre).sort((u, v) => COUVERTURE[v.couv] - COUVERTURE[u.couv] || u.ft - v.ft)[0], bs = c ? pres.s.terrain.altitude + c.ft : null;
+      const haut = e.sommet !== null && (bs === null || e.sommet > bs + 6000); if (!haut && bs === null) continue;
+      const u = groupes.findLast((n) => n.haut === haut && (haut || n.bs === bs)), m = { xa, xb, top: haut || e.sommet > bs + 300 ? e.sommet : null };
+      if (u && xa - u.xb < 22) { u.xb = xb; u.m.push(m); } else groupes.push({ haut, bs, xa, xb, m: [m] });
     }
+    // Morceaux voisins réunis en une couche, sommet lissé
+    const note = (tops, p, r, v) => { const l = tops.filter((n) => n !== null); if (!l.length || r - p < 50) return; const a = Math.min(...l), b = Math.max(...l), n = notes.findLast((o) => o.sat && Math.abs((o[1] + o[2]) / 2 - (p + r) / 2) < 170 && Math.abs(o[3] - v) < 60); if (n) { n.sat[0] = Math.min(n.sat[0], a); n.sat[1] = Math.max(n.sat[1], b); n[2] = r; } else notes.push(Object.assign([null, p, r, v], { sat: [a, b] })); };
+    for (const [i, e] of groupes.entries()) {
+      const L = Math.round(e.xb - e.xa); if (L < 14) continue;
+      if (e.haut) {  // base inconnue : fondue vers le bas
+        const ep = 34, R = Math.min(2, devicePixelRatio || 1), o = document.createElement('canvas'); o.width = Math.ceil((L + 40) * R); o.height = 96 * R; const u = o.getContext('2d'); u.scale(R, R);
+        if (!poser(u, { couv: 'OVC', w: L, ep, graine: 60 + i }, 20, 60, lum, ech)) { pret = false; continue; }
+        u.globalCompositeOperation = 'destination-in'; let v = u.createLinearGradient(0, 22, 0, 62); v.addColorStop(0, '#000'); v.addColorStop(.35, '#000'); v.addColorStop(1, '#0000'); u.fillStyle = v; u.fillRect(0, 0, L + 40, 96);
+        v = u.createLinearGradient(0, 0, L + 40, 0); const f = Math.min(.45, 44 / (L + 40)); v.addColorStop(0, '#0000'); v.addColorStop(f, '#000'); v.addColorStop(1 - f, '#000'); v.addColorStop(1, '#0000'); u.fillStyle = v; u.fillRect(0, 0, L + 40, 96);
+        const yt = (x) => Math.max(30, y(Math.min((e.m.find((n) => x < n.xb) || e.m.at(-1)).top, MAX * 1.12))), lisse = (x) => { let s = 0; for (let n = -40; n <= 40; n++) s += yt(x + n); return s / 81; };
+        g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = .62; const X0 = Math.round((e.xa - 20) * R); for (let px = 0; px < o.width; px++) if (X0 + px >= 0 && X0 + px < k.width) g.drawImage(o, px, 0, 1, o.height, X0 + px, Math.round((lisse(e.xa - 20 + px / R) - 34) * R), 1, o.height); g.restore();
+        const p0 = Math.max(e.xa, 0), p1 = Math.min(e.xb, w), nb = Math.max(1, Math.round((p1 - p0) / 380)), pl = (p1 - p0) / nb;
+        for (let n = 0; n < nb; n++) { const a = p0 + n * pl, b = a + pl; note(e.m.filter((z) => z.xb > a && z.xa < b).map((z) => z.top), a, b, lisse((a + b) / 2) + 4); }
+      } else {
+        const tops = e.m.map((n) => n.top).filter((n) => n !== null).sort((u, v) => u - v), top = tops.length ? tops[tops.length >> 1] : null, ep = Math.round(top ? Math.max(20, Math.min(110, y(e.bs) - y(top))) / 4 : 9) * 4;
+        const trous = [[e.xa, e.xb]]; for (const [u, v] of Z) for (let n = trous.length - 1; n >= 0; n--) { const [p, r] = trous[n]; if (v <= p || u >= r) continue; trous.splice(n, 1, ...[[p, u], [v, r]].filter((z) => z[1] - z[0] > 14)); }
+        for (const [p, r] of trous) { pret = poser(g, { couv: 'OVC', w: r - p + 24, ep, graine: 80 + i }, p - 12, y(e.bs), lum, ech, .5) && pret; note(tops, p, r, y(e.bs) - ep * .5); }
+      }
+    }
+    const fl = (v) => String(v / 100).padStart(3, '0'); for (const n of notes) if (n.sat) n[0] = `SAT TOP ${fl(n.sat[0])}${n.sat[1] > n.sat[0] ? `–${fl(n.sat[1])}` : ''}`;
   }
   // À venir : couches du modèle entre les terrains, en transparence
   if (futur && plein) {
@@ -101,7 +116,7 @@ export function dessinerCoupe(k, { trajet, sol: S, etats, t, sat, modele, futur 
     [...l].reverse().forEach((c, j) => {
       const ep = EP[c.couv] || 36, yb = Math.max(ep + 16, y(el + c.ft)), L = Math.max(ep * 1.3, xb - xa + (COUVERTURE[c.couv] === 1 ? 20 : -6)), x0 = (xa + xb) / 2 - L / 2;
       if (c.genre) { const cb = c.genre === 'CB', W2 = Math.min(cb ? 190 : 84, (xb - xa) * (cb ? 1.25 : .7)), H2 = cb ? yb - HAUT * .5 : (yb - HAUT) * .5; pret = poser(g, { genre: c.genre, w: Math.round(W2 / 8) * 8, ep: Math.round(Math.max(50, H2) / 8) * 8, graine: gr + j }, X[i] - W2 / 2, yb, lum, ech) && pret; }
-      pret = poser(g, { couv: c.couv, w: L, ep, graine: gr + j }, x0, yb, lum, ech, .97) && pret; noms.push([c.code, xa, xb, yb, ep, COUVERTURE[c.couv] > .6]);
+      pret = poser(g, { couv: c.couv, w: L, ep, graine: gr + j }, x0, yb, lum, ech, .97) && pret; noms.push([c.code, xa, xb, yb, ep, COUVERTURE[c.couv] > .6, amasDe({ couv: c.couv, w: L, ep, graine: gr + j }).map((a) => ({ ...a, x: a.x + x0 }))]);
     });
     for (const x of [...(E?.transitions || []), ...(E?.temporaires || [])]) for (const c of couches(x.section.etat)) {
       if (c.ft === null) continue; const ep = EP[c.couv] || 36, yb = Math.max(ep + 16, y(el + c.ft)); pret = poser(g, { couv: c.couv, w: Math.max(ep * 1.3, xb - xa - 6), ep, graine: gr + 5 }, xa + 3, yb, lum, ech, .42) && pret;
@@ -124,9 +139,10 @@ export function dessinerCoupe(k, { trajet, sol: S, etats, t, sat, modele, futur 
   g.textAlign = 'center'; g.textBaseline = 'middle';
   etats.forEach(({ terrain, etat: E }, i) => { P.ecrire(terrain.oaci, [[X[i], h - 40], [X[i] - 20, h - 40], [X[i] + 20, h - 40]], { t: 15, gras: 1 }); P.ecrire(groupeVent(E?.perime ? null : E?.etat.vent), [[X[i], h - 20], [X[i] - 14, h - 20], [X[i] + 14, h - 20]], { t: 11.5, c: '#cfdde0' }); });
   // Codes, une fois par couche
-  for (const [s, xa, xb, yb, ep, clair] of noms) {
+  for (const [s, xa, xb, yb, ep, clair, amas] of noms) {
     const A = Math.max(4, xa), B = Math.min(w - 4, xb), c = [];
     if (yb === null) { for (const y1 of [ep - 44, ep - 60, ep + 16, ep - 76, ep + 32, ep - 92]) for (const f of [.3, .7, .5, .9, .1]) c.push([A + (B - A) * f, y1]); P.ecrire(s, c, { t: 12, halo: enc.ombre }); continue; }
+    for (const a of amas || []) { if (a.l > 62) c.push([a.x, yb - a.h * .4]); c.push([a.x, yb + 10], [a.x, yb - a.h - 8]); }
     for (const y1 of [yb - ep * .36, yb + 10, yb - ep - 7, yb + 25, yb - ep - 21]) for (const f of [.5, .35, .65, .2, .8, .95, .05]) c.push([A + (B - A) * f, y1]);
     for (const f of [0, 1]) c.push([A + (B - A) * f, yb - ep * .36]);
     P.ecrire(s, c, { t: 12, c: enc.clair, halo: clair ? (nuit ? '#1b2a38c0' : '#3a566ac0') : enc.ombre });

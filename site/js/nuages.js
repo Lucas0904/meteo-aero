@@ -112,6 +112,13 @@ function amas(couv, W, graine) {
   return out;
 }
 
+/** Amas d'une couche morcelée en px depuis x0, du plus large au plus étroit : [{ x, l, h }] ; vide pour une couche continue. */
+export function amasDe({ couv, w, ep, graine }) {
+  if (COUVERTURE[couv] === 1) return [];
+  const W = Math.max(ep * 1.2, Math.round(w / 16) * 16) / ep;
+  return amas(couv, W, graine || 1).map(([x, hw, h]) => ({ x: x * ep, l: 2 * hw * ep, h: h * ep })).sort((a, b) => b.l - a.l);
+}
+
 const images = new Map(), voisines = new Map();  // voisines : dernière image d'une même forme, montrée en attendant
 let budget = Infinity, attente = false, cout = 0, faits = 0;
 /** Limite le nombre de nuages calculés d'ici le prochain appel (curseur en mouvement) ; les autres attendent. */
