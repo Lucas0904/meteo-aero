@@ -1,0 +1,4 @@
+node_modules/
+site/donnees/
+_site/
+__pycache__/

@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Météo aéro</title>
+<meta name="description" content="METAR, TAF et SIGMET sur une carte et en coupe verticale.">
+<meta name="theme-color" content="#13263a">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icones/icone.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icones/icone-192.png">
+<link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+<link rel="stylesheet" href="css/style.css">
+<script type="module" src="js/app.js"></script>
+</head>
+<body data-page="carte">
+<header>
+  <h1>Météo aéro</h1>
+  <form id="recherche" role="search"><input id="q" type="search" placeholder="LFBO" aria-label="Terrain" autocomplete="off" autocapitalize="characters" spellcheck="false"><ul id="trouves" hidden></ul></form>
+  <button id="etat" type="button" aria-label="Sources"></button>
+</header>
+<div id="exemple" hidden></div>
+<main>
+  <section id="carte" class="page" aria-label="Carte">
+    <div id="map"></div>
+    <div id="couches"><button type="button" data-couche="terrains" aria-pressed="true">Aérodromes</button><button type="button" data-couche="dangers" aria-pressed="true">Dangers</button></div>
+    <div id="gps"><button id="proches" type="button" hidden>Proches</button><span id="gps-etat" class="tag" role="status" hidden></span><button id="ici" type="button" aria-label="Ma position" aria-pressed="false"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><path d="M12 1.5V6M12 18v4.500M1.500 12H6M18 12h4.500"/></svg></button></div>
+    <ul id="legende"></ul>
+  </section>
+  <section id="coupe" class="page" aria-label="Coupe verticale">
+    <form id="trajet"><input id="codes" aria-label="Terrains de la coupe" placeholder="LFBO LFBD LFRN" autocomplete="off" autocapitalize="characters" spellcheck="false"><button>Tracer</button>
+      <span class="choix" id="plafonds"><button type="button" data-ft="10000" aria-pressed="true">10 000 ft</button><button type="button" data-ft="18000" aria-pressed="false">18 000 ft</button></span></form>
+    <div id="toile"><canvas id="dessin"></canvas><div id="viseur" hidden></div></div>
+    <p id="lecture" aria-live="polite"></p>
+    <div id="etapes"></div>
+  </section>
+  <section id="decoder" class="page" aria-label="Décoder">
+    <textarea id="colle" rows="5" placeholder="METAR LFBO 221930Z …" aria-label="METAR, SPECI ou TAF" spellcheck="false" autocapitalize="characters"></textarea>
+    <div id="decode"></div>
+  </section>
+  <section id="sources" class="page" aria-label="Sources"></section>
+  <aside id="fiche" hidden aria-label="Terrain"></aside>
+</main>
+<footer>
+  <div id="temps">
+    <button id="lire" type="button" aria-label="Lecture"></button>
+    <div id="heure"><b></b><small></small></div>
+    <div id="piste"><canvas></canvas><input id="curseur" type="range" aria-label="Heure"></div>
+    <button id="maintenant" type="button">MAINT.</button>
+  </div>
+  <nav><a href="#carte">Carte</a><a href="#coupe">Coupe</a><a href="https://sofia-briefing.aviation-civile.gouv.fr/sofia/pages/meteosearchtemsi.html" target="_blank" rel="noopener">TEMSI ↗</a><a href="#decoder">Décoder</a><a href="#sources">Sources</a></nav>
+</footer>
+<noscript>JavaScript désactivé.</noscript>
+</body>
+</html>
