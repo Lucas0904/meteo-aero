@@ -3,7 +3,7 @@ import { categorie, dangers, decoder, separer, tafA } from './decodeur.js';
 import { filtrerSigmet, HISTORIQUE, ranger } from './messages.js';
 
 /** Adresse du relais (dossier relais/), sans barre finale. Vide : fichiers publiés par GitHub seulement. */
-export const RELAIS = '';
+export const RELAIS = 'https://meteo-aero.prepa-vfr-lucas.workers.dev';
 
 export const MIN = 60e3, H = 3600e3;
 export const AGE_METAR = 75 * MIN;  // au-delà, une observation est PÉRIMÉE
