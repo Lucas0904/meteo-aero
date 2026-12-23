@@ -107,7 +107,9 @@ async function parRelais(f) {
   const r = await fetch(`${RELAIS}/${f}${trou ? '?h=9' : ''}`, { signal: AbortSignal.timeout(25000) }), maj = +r.headers.get('X-Maj');
   if (r.ok && maj) base[f] = fondre(f, base[f], await r.text(), maj, maintenant);
 }
-/** Recharge les trois sources : fichiers publiés, puis relais, plus frais. Un fichier non reçu laisse le précédent en place : son âge continue de courir. */
+/** Complète par le relais, plus frais. `pret` est appelé après chaque source : l'affichage n'attend jamais le relais. */
+export const rafraichir = (pret) => Promise.all((RELAIS ? ['metar', 'taf', 'sigmet'] : []).map((f) => parRelais(f).then(pret, () => { /* relais absent : fichiers publiés */ })));
+/** Recharge les trois fichiers publiés. Un fichier non reçu laisse le précédent en place : son âge continue de courir. */
 export async function charger() {
   await Promise.all(['metar', 'taf', 'sigmet'].map(async (f) => {
     try {
@@ -116,7 +118,6 @@ export async function charger() {
       const d = await r.json();
       if (d?.maj && (!base[f] || d.maj >= base[f].maj)) base[f] = d;
     } catch { /* hors ligne */ }
-    if (RELAIS) try { await parRelais(f); } catch { /* relais absent : fichiers publiés */ }
   }));
 }
 /** État d'une source : { mot: 'INDISPO' | 'PÉRIMÉ' | '', age }. */

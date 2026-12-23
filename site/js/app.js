@@ -1,5 +1,5 @@
 import { NIVEAUX, categorie, decoder, separer } from './decodeur.js';
-import { H, MIN, base, charger, duree, etatA, etatSource, hhmm, lire, metarA, nomSigmet, sigmetsA, suite, tafPour, trancheSigmet, valeurs } from './donnees.js';
+import { H, MIN, base, charger, rafraichir, duree, etatA, etatSource, hhmm, lire, metarA, nomSigmet, sigmetsA, suite, tafPour, trancheSigmet, valeurs } from './donnees.js';
 import { COULEURS, creerCarte } from './carte.js';
 import { dessinerCoupe, repere } from './coupe.js';
 import { soleil } from './lumiere.js';
@@ -232,7 +232,7 @@ function decoderColle() {
 }
 const lien = (u, s) => `<a href="${u}" target="_blank" rel="noopener">${s}</a>`;
 function sources() {
-  $('#sources').innerHTML = ['metar', 'taf', 'sigmet'].map((f) => { const e = etatSource(f, maint); return `<h2>${f.toUpperCase()} ${e.mot ? tag(e.mot, 'alerte') : ''}</h2><p>${e.age === null ? '' : `${hhmm(base[f].maj * 1000)} UTC · ${duree(e.age)} · `}${lien('https://aviationweather.gov/', 'NOAA, Aviation Weather Center')}</p>`; }).join('')
+  $('#sources').innerHTML = FERMER + ['metar', 'taf', 'sigmet'].map((f) => { const e = etatSource(f, maint); return `<h2>${f.toUpperCase()} ${e.mot ? tag(e.mot, 'alerte') : ''}</h2><p>${e.age === null ? '' : `${hhmm(base[f].maj * 1000)} UTC · ${duree(e.age)} · `}${lien('https://aviationweather.gov/', 'NOAA, Aviation Weather Center')}</p>`; }).join('')
     + `<h2>SAT, RDT, LI</h2><p>${lien('https://view.eumetsat.int/', '© EUMETSAT' + ` ${new Date().getUTCFullYear()}`)}</p>
     <h2>TEMSI</h2><p>Météo-France · ${lien('https://sofia-briefing.aviation-civile.gouv.fr/', 'SOFIA-Briefing')} · Analyse des fronts : ${lien('https://opendata.dwd.de/', '© Deutscher Wetterdienst')}</p>
     ${radarConnu() ? `<h2>RADAR</h2><p>${lien('https://www.rainviewer.com/', 'Weather data by RainViewer')}</p>` : ''}<h2>MODÈLE</h2><p>${lien('https://open-meteo.com/', 'Weather data by Open-Meteo.com')} · ${lien('https://creativecommons.org/licenses/by/4.0/', 'CC BY 4.0')}</p>
@@ -249,8 +249,10 @@ function etatHaut() {
   b.innerHTML = mal.length === 3 && mal.every(([, e]) => e.mot === mal[0][1].mot) ? `${mal[0][1].mot}${l[0][1].age === null ? '' : `<br>${duree(l[0][1].age)}`}` : mal.length ? mal.map(([f, e]) => `${f.toUpperCase()} ${e.mot}`).join('<br>') : `${hhmm(base.metar.maj * 1000)} UTC<br>${duree(l[0][1].age)}`;
 }
 const PAGES = ['carte', 'coupe', 'temsi', 'decoder', 'sources'];
+let retour = 'carte';  // page affichée avant Sources
 function page() {
   const p = location.hash.slice(1), v = PAGES.includes(p) ? p : 'carte';
+  if (v !== 'sources') retour = v;
   document.body.dataset.page = v;
   document.querySelectorAll('nav a').forEach((a) => { if (a.getAttribute('href') === `#${v}`) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
   if (v === 'coupe' && !S.coupe && !S.trajet.length) tracer(memoire.split(/\s+/).filter(Boolean)); else tout();
@@ -275,10 +277,11 @@ function tout() {
   if (p === 'temsi') pageTemsi.peindre();
 }
 async function actualiser() {
-  if (!fabrique) await Promise.all([charger(), chargerRadar()]);
+  const montrer = () => { for (const a of terrains) a.connu = !!(base.metar?.messages[a.oaci] || base.taf?.messages[a.oaci]); maint = horloge(); tout(); };
+  if (!fabrique) await charger();
   if (!fabrique && acces() && Date.now() - (temsi.auto.essai || 0) > 10 * MIN) synchroniser().then(tout);
-  for (const a of terrains) a.connu = !!(base.metar?.messages[a.oaci] || base.taf?.messages[a.oaci]);
-  maint = horloge(); tout();
+  montrer();
+  if (!fabrique) { rafraichir(montrer); chargerRadar().then(montrer); }
 }
 
 function brancher() {
@@ -287,7 +290,8 @@ function brancher() {
   $('#maintenant').addEventListener('click', () => { lecture(false); regler(maint, true); });
   $('#lire').addEventListener('click', () => lecture(!jeu));
   $('#heure-temsi').addEventListener('click', () => { const c = carteA(actuelle()) || frontsA(actuelle()) && lues().find((x) => x.t === frontsA(actuelle()).heures[0]); if (c) { lecture(false); regler(c.t); } });
-  $('#etat').addEventListener('click', () => { location.hash = 'sources'; });
+  $('#etat').addEventListener('click', () => { location.hash = document.body.dataset.page === 'sources' ? retour : 'sources'; });  // même bouton pour ouvrir et refermer
+  $('#sources').addEventListener('click', (e) => { if (e.target.closest('.fermer')) location.hash = retour; });
   document.querySelectorAll('[data-couche]').forEach((b) => b.addEventListener('click', () => { const k = b.dataset.couche, v = !carte.etat.montre[k]; carte.etat.montre[k] = v; b.setAttribute('aria-pressed', v); tout(); }));
   $('#ici').addEventListener('click', () => { if (gps.etat === 'ok' && !gps.suivi) { gps.suivi = true; position(); } else if (gps.etat === 'ok' || gps.etat === 'attente') gps.arreter(); else gps.demarrer(); });
   $('#proches').addEventListener('click', () => { Object.assign(S, { choisi: null, danger: null, proches: true }); tout(); });
