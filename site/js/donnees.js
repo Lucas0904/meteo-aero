@@ -1,5 +1,9 @@
 // Données METAR, TAF et SIGMET : lecture des fichiers, puis état d'un terrain à une heure donnée.
-import { categorie, dangers, decoder, tafA } from './decodeur.js';
+import { categorie, dangers, decoder, separer, tafA } from './decodeur.js';
+import { filtrerSigmet, HISTORIQUE, ranger } from './messages.js';
+
+/** Adresse du relais (dossier relais/), sans barre finale. Vide : fichiers publiés par GitHub seulement. */
+export const RELAIS = '';
 
 export const MIN = 60e3, H = 3600e3;
 export const AGE_METAR = 75 * MIN;  // au-delà, une observation est PÉRIMÉE
@@ -90,7 +94,20 @@ const niveau = (ft) => (ft === null ? '///' : ft === 0 ? 'SFC' : `FL${p3(Math.ro
 export const trancheSigmet = (s) => (s.base === null && s.sommet === null ? 'NON LU' : s.base === null ? `TOP ${niveau(s.sommet)}` : `${niveau(s.base)} – ${niveau(s.sommet)}`);
 export const nomSigmet = (s) => `${s.qualif || ''} ${{ TURB: 'TURB', ICE: 'ICE', TS: 'TS', TSGR: 'TSGR', MTW: 'MTW', VA: 'VA', TC: 'TC' }[s.danger] || s.danger || ''}`.trim();
 
-/** Recharge les trois fichiers. Un fichier non reçu laisse le précédent en place : son âge continue de courir. */
+/** Ajoute la réponse du relais aux données d'une source. */
+export function fondre(f, vieux, texte, maj, maintenant) {
+  if (vieux && maj <= vieux.maj) return vieux;
+  if (f === 'sigmet') return { maj, liste: filtrerSigmet(JSON.parse(texte || '[]'), maintenant) };
+  const recus = f === 'taf' ? separer(texte) : texte.split('\n').map((l) => l.trim()).filter(Boolean);
+  if (recus.length < (f === 'taf' ? 10 : 20)) return vieux;  // réponse incomplète : on garde l'âge réel
+  return { maj, messages: f === 'taf' ? ranger(vieux?.messages, recus, maintenant, 36 * H, 3) : ranger(vieux?.messages, recus, maintenant, HISTORIQUE) };
+}
+async function parRelais(f) {
+  const maintenant = Date.now(), trou = f === 'metar' && !(maintenant - (base.metar?.maj || 0) * 1000 < 1.5 * H);
+  const r = await fetch(`${RELAIS}/${f}${trou ? '?h=9' : ''}`, { signal: AbortSignal.timeout(25000) }), maj = +r.headers.get('X-Maj');
+  if (r.ok && maj) base[f] = fondre(f, base[f], await r.text(), maj, maintenant);
+}
+/** Recharge les trois sources : fichiers publiés, puis relais, plus frais. Un fichier non reçu laisse le précédent en place : son âge continue de courir. */
 export async function charger() {
   await Promise.all(['metar', 'taf', 'sigmet'].map(async (f) => {
     try {
@@ -99,6 +116,7 @@ export async function charger() {
       const d = await r.json();
       if (d?.maj && (!base[f] || d.maj >= base[f].maj)) base[f] = d;
     } catch { /* hors ligne */ }
+    if (RELAIS) try { await parRelais(f); } catch { /* relais absent : fichiers publiés */ }
   }));
 }
 /** État d'une source : { mot: 'INDISPO' | 'PÉRIMÉ' | '', age }. */

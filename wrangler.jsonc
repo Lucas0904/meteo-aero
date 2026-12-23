@@ -1,0 +1,7 @@
+{
+  // Relais METAR, TAF, SIGMET. Le nom doit rester celui du projet dans Cloudflare.
+  "name": "meteo-aero",
+  "main": "relais/index.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true
+}

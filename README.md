@@ -61,6 +61,19 @@ Ce dépôt est public : le code et les captures sont visibles par tout le monde.
 
 Pluie : images radar des deux dernières heures, choisies par le curseur, jamais affichées dans le futur. Une image de plus de 20 min est retirée. Détail : environ 600 m. RainViewer demande un usage personnel ou éducatif et la mention « Weather data by RainViewer » (onglet Sources).
 
+## Relais METAR (Cloudflare)
+
+La tâche GitHub passe trop irrégulièrement. Le relais (`relais/`, réglages dans `wrangler.jsonc`) lit la même source à la demande, avec 60 s de cache. Il ne sert que trois adresses : `/metar`, `/taf`, `/sigmet`. Son adresse est dans `RELAIS` (`site/js/donnees.js`). S'il ne répond pas, l'appli garde les fichiers publiés par GitHub.
+
+Mise en place, une seule fois :
+
+1. Ouvrir https://dash.cloudflare.com/sign-up et créer un compte gratuit.
+2. Menu de gauche : **Workers & Pages**, puis **Create application**, puis **GitHub**.
+3. Autoriser Cloudflare sur GitHub, seulement pour le dépôt `meteo-aero`.
+4. Choisir `meteo-aero`, ne rien changer, puis **Save and Deploy**.
+
+Ensuite, chaque envoi sur `main` met le relais à jour.
+
 ## TEMSI
 
 Ce dépôt et ce site sont publics : ils ne contiennent aucun TEMSI. Deux façons d'en avoir un dans l'appli :
