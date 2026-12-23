@@ -52,13 +52,14 @@ Ce dépôt est public : le code et les captures sont visibles par tout le monde.
 | Cellules orageuses | https://view.eumetsat.int/ (`msg_fes:rdt`, WFS) | directement par le navigateur | 15 min, environ 30 min de retard |
 | Éclairs | https://view.eumetsat.int/ (`mtg_fd:li_afa`) | directement par le navigateur | cumul de 5 min, environ 15 min de retard |
 | Isotherme, vent et nuages prévus en altitude | https://open-meteo.com/ | directement par le navigateur | 1 h |
+| Pluie (radar) | https://www.rainviewer.com/api.html | directement par le navigateur, sans clé | 10 min |
 | Relief | https://registry.opendata.aws/terrain-tiles/ | tuiles réduites dans `site/fixe/relief`, le reste en direct | fixe |
 | Terrains | https://ourairports.com/data/ | `site/fixe/terrains.json` | fixe |
 | Fond de carte | https://www.naturalearthdata.com/ | `site/fixe/fond.json` | fixe |
 | TEMSI France | Météo-France, par https://sofia-briefing.aviation-civile.gouv.fr/ | dépôt privé, ou fichier importé à la main | 3 h |
 | Analyse des fronts | https://opendata.dwd.de/weather/charts/analysis/ (© Deutscher Wetterdienst) | directement par le navigateur, au toucher | 6 h |
 
-Pluie en direct : la couche est prête (`site/js/radar.js`) et reste cachée tant que `donnees/radar.json` n'existe pas.
+Pluie : images radar des deux dernières heures, choisies par le curseur, jamais affichées dans le futur. Une image de plus de 20 min est retirée. Détail : environ 600 m. RainViewer demande un usage personnel ou éducatif et la mention « Weather data by RainViewer » (onglet Sources).
 
 ## TEMSI
 

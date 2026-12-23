@@ -89,7 +89,7 @@ function texteIsoModele(a, t) {
     if (!demo) isotherme0(a).then((r) => iso0.set(a.oaci, r), (e) => iso0.set(a.oaci, { erreur: e instanceof Quota ? 'QUOTA' : 'INDISPO', quand: Date.now() })).then(fiche);
     return '';
   }
-  if (v.erreur) return `0 °C ${tag('MODÈLE')} ${tag(v.erreur, 'alerte')}`;
+  if (v.erreur) return `0 °C ${tag(v.erreur, 'alerte')}`;
   if (!v.heures) return '';
   const i = v.heures.findIndex((x) => x * 1000 > t) - 1, x = i >= 0 ? v.valeurs[i] : null;
   return x === null ? '' : `0 °C ${Math.round(x / 100) * 100} ft ${tag('MODÈLE')}`;
@@ -98,7 +98,7 @@ const FERMER = '<button type="button" class="fermer" aria-label="Fermer">×</but
 let vues = [], ouverte = '', brut = '';
 function fiche() {
   const f = $('#fiche'), t = actuelle(), haut = f.scrollTop, ouvert = !!(S.choisi || S.danger || S.proches) && ['carte', 'coupe'].includes(document.body.dataset.page);
-  document.body.classList.toggle('ouvert', ouvert); f.hidden = !ouvert;
+  document.body.classList.toggle('ouvert', ouvert); f.hidden = !ouvert; f.classList.toggle('terrain', ouvert && !!S.choisi);
   const cle = ouvert && S.choisi ? S.choisi : '';
   if (cle !== ouverte) { vues.forEach((v) => v.fermer()); vues = []; ouverte = cle; brut = ''; if (cle) ouvrirTerrain(f, parCode.get(cle)); }
   if (!ouvert) return;
@@ -183,11 +183,13 @@ async function tracer(codes) {
   ]);
   if (S.coupe === c) coupe();
 }
+/** Comble les entailles de moins de 7 px sans abaisser aucun sommet. */
+function fermer(v, r = 3) { const f = (l, m) => l.map((_, i) => m(...l.slice(Math.max(0, i - r), i + r + 1))); return f(f(v, Math.max), Math.min); }
 /** Relief sous la coupe, un point par pixel ; la plus haute altitude dans un demi-pixel de part et d'autre. */
 function solCoupe(c) {
   const k = $('#dessin'), w = k.clientWidth, h = k.clientHeight;
   if (!c.relief || !w) return null;
-  if (c.sol?.w !== w) { const q = repere(w, h, c.trajet), v = []; for (let x = 0; x <= w; x++) v.push(Math.max(0, ...[0, .5].map((d) => { const p = c.trajet.point(q.d(x + d)); return altitude(p.lon, p.lat) ?? 0; }))); c.sol = { w, v }; }
+  if (c.sol?.w !== w) { const q = repere(w, h, c.trajet), v = []; for (let x = 0; x <= w; x++) v.push(Math.max(0, ...[0, .5].map((d) => { const p = c.trajet.point(q.d(x + d)); return altitude(p.lon, p.lat) ?? 0; }))); c.sol = { w, v: fermer(v) }; }
   return c.sol.v;
 }
 let vise = null, vueCoupe = null;
@@ -233,7 +235,7 @@ function sources() {
   $('#sources').innerHTML = ['metar', 'taf', 'sigmet'].map((f) => { const e = etatSource(f, maint); return `<h2>${f.toUpperCase()} ${e.mot ? tag(e.mot, 'alerte') : ''}</h2><p>${e.age === null ? '' : `${hhmm(base[f].maj * 1000)} UTC · ${duree(e.age)} · `}${lien('https://aviationweather.gov/', 'NOAA, Aviation Weather Center')}</p>`; }).join('')
     + `<h2>SAT, RDT, LI</h2><p>${lien('https://view.eumetsat.int/', '© EUMETSAT' + ` ${new Date().getUTCFullYear()}`)}</p>
     <h2>TEMSI</h2><p>Météo-France · ${lien('https://sofia-briefing.aviation-civile.gouv.fr/', 'SOFIA-Briefing')} · Analyse des fronts : ${lien('https://opendata.dwd.de/', '© Deutscher Wetterdienst')}</p>
-    ${radarConnu() ? '<h2>Pluie</h2><p>Météo-France</p>' : ''}<h2>MODÈLE</h2><p>${lien('https://open-meteo.com/', 'Weather data by Open-Meteo.com')} · ${lien('https://creativecommons.org/licenses/by/4.0/', 'CC BY 4.0')}</p>
+    ${radarConnu() ? `<h2>RADAR</h2><p>${lien('https://www.rainviewer.com/', 'Weather data by RainViewer')}</p>` : ''}<h2>MODÈLE</h2><p>${lien('https://open-meteo.com/', 'Weather data by Open-Meteo.com')} · ${lien('https://creativecommons.org/licenses/by/4.0/', 'CC BY 4.0')}</p>
     <h2>Relief</h2><p>${lien('https://github.com/tilezen/joerd/blob/master/docs/attribution.md', 'Terrain Tiles : ArcticDEM, SRTM, GMTED2010, ETOPO1, EU-DEM (Copernicus) et autres')}</p>
     <h2>Fond, terrains</h2><p>${lien('https://www.naturalearthdata.com/', 'Natural Earth')} · ${lien('https://ourairports.com/data/', 'OurAirports')}</p>
     <h2>Carte, polices</h2><p>${lien('https://leafletjs.com/', 'Leaflet')} · ${lien('https://b612-font.com/', 'B612')} · ${lien('https://mozilla.github.io/pdf.js/', 'PDF.js')}</p>
@@ -244,7 +246,7 @@ function sources() {
 function etatHaut() {
   const l = ['metar', 'taf', 'sigmet'].map((f) => [f, etatSource(f, maint)]), mal = l.filter(([, e]) => e.mot), b = $('#etat');
   b.classList.toggle('vieux', mal.length > 0);
-  b.innerHTML = mal.length ? mal.map(([f, e]) => `${f.toUpperCase()} ${e.mot}`).join('<br>') : `${hhmm(base.metar.maj * 1000)} UTC<br>${duree(l[0][1].age)}`;
+  b.innerHTML = mal.length === 3 && mal.every(([, e]) => e.mot === mal[0][1].mot) ? `${mal[0][1].mot}${l[0][1].age === null ? '' : `<br>${duree(l[0][1].age)}`}` : mal.length ? mal.map(([f, e]) => `${f.toUpperCase()} ${e.mot}`).join('<br>') : `${hhmm(base.metar.maj * 1000)} UTC<br>${duree(l[0][1].age)}`;
 }
 const PAGES = ['carte', 'coupe', 'temsi', 'decoder', 'sources'];
 function page() {

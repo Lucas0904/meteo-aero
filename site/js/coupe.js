@@ -9,11 +9,11 @@ import { barbe } from './barbe.js';
 import { foudre, front as dessinerFront, largeurSigne, signe } from './signes.js';
 import { enPieds, trancheDanger } from './temsi.js';
 
-const RAD = Math.PI / 180, MAX = 12000, PIED = 58, HAUT = 50, EP = { FEW: 24, SCT: 32, BKN: 42, OVC: 48, VV: 48 };
+const RAD = Math.PI / 180, MAX = 12000, EP = { FEW: 24, SCT: 32, BKN: 42, OVC: 48, VV: 48 };
 /** Repère de la coupe : distance (NM) et altitude (ft) en pixels, et retour. */
 export function repere(w, h, trajet) {
-  const marge = Math.max(46, Math.min(90, w * .07)), sol = h - PIED - 26, y = echelle(HAUT, sol, MAX), L = w - 2 * marge;
-  return { marge, sol, y, x: (d) => marge + d / trajet.total * L, d: (x) => (x - marge) / L * trajet.total, ft: (v) => MAX * Math.max(0, (sol - v) / (sol - HAUT)) ** (1 / .52), px: L / trajet.total };
+  const marge = Math.max(46, Math.min(90, w * .07)), bas = h < 320, PIED = bas ? 38 : 58, HAUT = bas ? 38 : 50, sol = h - PIED - (bas ? 14 : 26), y = echelle(HAUT, sol, MAX), L = w - 2 * marge;
+  return { marge, sol, y, PIED, HAUT, x: (d) => marge + d / trajet.total * L, d: (x) => (x - marge) / L * trajet.total, ft: (v) => MAX * Math.max(0, (sol - v) / (sol - HAUT)) ** (1 / .52), px: L / trajet.total };
 }
 /** Bornes en px où les nuages d'un METAR sont dessinés : 8 NM autour du terrain, au moins 56 px, sans dépasser la mi-chemin. */
 export function zones(q, trajet, w) {
@@ -35,7 +35,7 @@ export function etendues(vue, trajet, d0, d1, pas = 1.5) {
 const groupeVent = (v) => (!v ? '' : v.calme ? '00000KT' : `${v.dir === 'VRB' ? 'VRB' : v.dir === null ? '///' : String(v.dir).padStart(3, '0')}${String(v.kt).padStart(2, '0')}${v.rafale ? `G${v.rafale}` : ''}KT`);
 
 export function dessinerCoupe(k, { trajet, sol: S, etats, t, sat, modele, futur, temsi, orages }, ech) {
-  const { g, w, h } = toile(k), q = repere(w, h, trajet), { y, sol } = q, m = trajet.point(trajet.total / 2), a = trajet.points[0], b = trajet.points.at(-1);
+  const { g, w, h } = toile(k), q = repere(w, h, trajet), { y, sol, PIED, HAUT } = q, m = trajet.point(trajet.total / 2), a = trajet.points[0], b = trajet.points.at(-1);
   const cap = Math.atan2((b.lon - a.lon) * Math.cos(m.lat * RAD), b.lat - a.lat) / RAD, lum = lumiere(t, m.lat, m.lon, cap - 90), enc = encre(lum), P = new Placeur(g, w, h), Z = zones(q, trajet, w);
   let pret = true; const nuit = lum.nuit > .5, d0 = q.d(0), d1 = q.d(w);
   ciel(g, 0, w, 0, sol + 20, lum);
@@ -61,7 +61,8 @@ export function dessinerCoupe(k, { trajet, sol: S, etats, t, sat, modele, futur,
       const c = pres && couches(pres.s.etat.etat).filter((n) => n.ft !== null && !n.genre).sort((u, v) => COUVERTURE[v.couv] - COUVERTURE[u.couv] || u.ft - v.ft)[0], bs = c ? pres.s.terrain.altitude + c.ft : null;
       const haut = e.sommet !== null && (bs === null || e.sommet > bs + 6000); if (!haut && bs === null) continue;
       const u = groupes.findLast((n) => n.haut === haut && (haut || n.bs === bs)), m = { xa, xb, top: haut || e.sommet > bs + 300 ? e.sommet : null };
-      if (u && xa - u.xb < 22) { u.xb = xb; u.m.push(m); } else groupes.push({ haut, bs, xa, xb, m: [m] });
+      const saut = u && haut && Math.abs(y(Math.min(e.sommet, MAX * 1.12)) - y(Math.min(u.m.at(-1).top, MAX * 1.12))) > 30;  // sommet qui change nettement : autre nappe
+      if (u && !saut && xa - u.xb < 22) { u.xb = xb; u.m.push(m); } else groupes.push({ haut, bs, xa, xb, m: [m] });
     }
     // Morceaux voisins réunis en une couche, sommet lissé
     const note = (tops, p, r, v) => { const l = tops.filter((n) => n !== null); if (!l.length || r - p < 50) return; const a = Math.min(...l), b = Math.max(...l), n = notes.findLast((o) => o.sat && Math.abs((o[1] + o[2]) / 2 - (p + r) / 2) < 170 && Math.abs(o[3] - v) < 60); if (n) { n.sat[0] = Math.min(n.sat[0], a); n.sat[1] = Math.max(n.sat[1], b); n[2] = r; } else notes.push(Object.assign([null, p, r, v], { sat: [a, b] })); };
@@ -146,7 +147,7 @@ export function dessinerCoupe(k, { trajet, sol: S, etats, t, sat, modele, futur,
     hautes.push([`CB RDT${c.fl ? ` FL${c.fl}` : ''}`, [[m, yh - 12], [m, yh + 13], [m - 40, yh - 12], [m + 40, yh - 12]]]);
   }
   // Éclairs : une bande sous le relief, sans altitude ; un trait par foyer, un signe à son maximum
-  const bande = h - PIED - 6, foy = [];
+  const bande = h - PIED - (PIED < 50 ? 13 : 6), foy = [];
   for (const f of orages?.foyers || []) { const x = q.x(f.d), u = foy.at(-1); if (u && x - u.b < 20) { u.b = x; if (f.n > u.n) { u.n = f.n; u.x = x; } } else foy.push({ a: x, b: x, x, n: f.n }); }
   for (const u of foy) { g.fillStyle = '#ffc21a'; g.globalAlpha = .75; g.beginPath(); g.roundRect(u.a - 3, bande - 1.5, u.b - u.a + 6, 3, 1.5); g.fill(); g.globalAlpha = 1; foudre(g, u.x, bande, 1.1); P.bloquer(u.a - 5, bande - 10, u.b - u.a + 10, 20); }
   // TEMSI : isotherme écrit, limites des zones traversées, fronts coupés
@@ -170,18 +171,23 @@ export function dessinerCoupe(k, { trajet, sol: S, etats, t, sat, modele, futur,
   }
   // Pied
   g.textAlign = 'center'; g.textBaseline = 'middle';
-  etats.forEach(({ terrain, etat: E }, i) => { P.ecrire(terrain.oaci, [[X[i], h - 40], [X[i] - 20, h - 40], [X[i] + 20, h - 40]], { t: 15, gras: 1 }); P.ecrire(groupeVent(E?.perime ? null : E?.etat.vent), [[X[i], h - 20], [X[i] - 14, h - 20], [X[i] + 14, h - 20]], { t: 11.5, c: '#cfdde0' }); });
+  etats.forEach(({ terrain, etat: E }, i) => { P.ecrire(terrain.oaci, [0, -20, 20].map((n) => [X[i] + n, h - PIED * .69]), { t: PIED < 50 ? 13 : 15, gras: 1 }); P.ecrire(groupeVent(E?.perime ? null : E?.etat.vent), [0, -14, 14].map((n) => [X[i] + n, h - PIED * (PIED < 50 ? .26 : .345)]), { t: 11.5, c: '#cfdde0' }); });
   for (const [s, l] of hautes) P.ecrire(s, l, { t: 11, gras: 1, c: '#ffd9c2', halo: enc.ombre });
   // Codes, une fois par couche ; la visibilité passe après, et sous le terrain si un nuage est au ras du sol
-  noms.sort((a, b) => (a[3] === null) - (b[3] === null));
+  // Du plus haut au plus bas : l'ordre des codes suit toujours celui des couches
+  noms.sort((a, b) => (a[3] === null) - (b[3] === null) || a[3] - b[3]); const mis = [];
   for (const [s, xa, xb, yb, ep, clair, amas] of noms) {
     const A = Math.max(4, xa), B = Math.min(w - 4, xb), c = [];
     if (yb === null) { for (const y1 of clair ? [ep + 16, ep + 32, ep - 44, ep - 60] : [ep - 44, ep - 60, ep + 16, ep - 76, ep + 32, ep - 92]) for (const f of [.3, .7, .5, .9, .1]) c.push([A + (B - A) * f, y1]); P.ecrire(s, c, { t: 12, halo: enc.ombre }); continue; }
     for (const a of amas || []) { if (a.l > 62) c.push([a.x, yb - a.h * .4]); c.push([a.x, yb + 10], [a.x, yb - a.h - 8]); }
     for (const y1 of [yb - ep * .36, yb + 10, yb - ep - 7, yb + 25, yb - ep - 21]) for (const f of [.5, .35, .65, .2, .8, .95, .05]) c.push([A + (B - A) * f, y1], ...(clair && y1 === yb - ep * .36 && f === .5 ? [[A + (B - A) * .5, yb - ep * .62], [A + (B - A) * .35, yb - ep * .62], [A + (B - A) * .65, yb - ep * .62]] : []));
     for (const f of [0, 1]) c.push([A + (B - A) * f, yb - ep * .36]);
-    P.ecrire(s, c, { t: 12, c: enc.clair, halo: clair ? (nuit ? '#1b2a38c0' : '#3a566ac0') : enc.ombre });
+    const plancher = Math.max(-1, ...mis.filter((m) => m.A < B && A < m.B && m.yb < yb - 1).map((m) => m.y)), o = { t: 12, c: enc.clair, halo: clair ? (nuit ? '#1b2a38c0' : '#3a566ac0') : enc.ombre, muet: true };
+    const p = P.ecrire(s, c.filter((q) => q[1] > plancher), o) || P.ecrire(s, c, o); if (p) mis.push({ A, B, yb, y: p[1], p, s, o });
   }
+  // Faute de place, un code a pu passer au-dessus d'une couche plus haute : on échange les deux
+  for (let i = 0; i < mis.length; i++) for (let j = i + 1; j < mis.length; j++) { const a = mis[i], b = mis[j]; if (a.A < b.B && b.A < a.B && a.yb < b.yb - 1 && a.p[1] > b.p[1]) [a.p, b.p] = [b.p, a.p]; }
+  for (const m of mis) P.tracer(m.s, m.p, m.o);
   for (const { z, xa, xb, yv } of signes) {
     const s = trancheDanger(z), l = largeurSigne(z); g.font = `11px ${POLICE}`; const L = l + (s ? g.measureText(s).width + 6 : 0);
     const p = [0, -28, 28, -56, 56, -84, 84].flatMap((dy) => [.5, .25, .75, .1, .9].map((f) => [Math.max(50 + L / 2, Math.min(w - 6 - L / 2, xa + (xb - xa) * f)), yv + dy])).find(([x, v]) => P.libre(x - L / 2 - 2, v - 13, L + 4, 26));

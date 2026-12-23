@@ -14,7 +14,8 @@ import csv, json, pathlib, sys
 
 SRC = pathlib.Path(sys.argv[1])
 OUT = pathlib.Path(__file__).resolve().parent.parent / 'site' / 'fixe'
-O, S, E, N = -13.0, 38.0, 18.0, 56.0  # emprise ouest, sud, est, nord
+O, S, E, N = -34.0, 30.0, 44.0, 64.0  # plus large que l'appli ne peut montrer : aucun bord visible
+DETAIL = (-13.0, 38.0, 18.0, 56.0)  # tracé fin ici, simplifié au-delà
 
 
 def charger(nom):
@@ -43,7 +44,8 @@ def simplifier(pts, tol):
             d = px * px + py * py
             if d > dmax:
                 dmax, im = d, i
-        if im is not None and dmax > tol * tol:
+        large = im is not None and loin([pts[im]]) and tol < .02
+        if im is not None and dmax > (tol * (5 if large else 1)) ** 2:
             garde[im] = True
             pile += [(a, im), (im, b)]
     return [p for p, g in zip(pts, garde) if g]
@@ -90,6 +92,11 @@ def decouper_ligne(pts):
     return [m for m in morceaux if len(m) > 1]
 
 
+def loin(pts):
+    o, s, e, n = DETAIL
+    return not any(o <= p[0] <= e and s <= p[1] <= n for p in pts)
+
+
 def plat(pts):
     return [round(v, 3) for p in pts for v in (p[0], p[1])]
 
@@ -118,7 +125,12 @@ def couche_poly(nom, tol, amin, filtre=lambda p: True):
             r = decouper_anneau([tuple(p[:2]) for p in r])
             if len(r) < 4 or aire(r) < amin:
                 continue
-            r = simplifier(r, tol)
+            if loin(r):
+                if aire(r) < .02:
+                    continue
+                r = simplifier(r, tol * 7)
+            else:
+                r = simplifier(r, tol)
             if len(r) >= 4:
                 out.append(plat(r))
     return out
@@ -131,7 +143,7 @@ def couche_ligne(nom, tol, filtre=lambda p: True):
             continue
         for l in lignes(f['geometry']):
             for m in decouper_ligne([tuple(p[:2]) for p in l]):
-                out.append(plat(simplifier(m, tol)))
+                out.append(plat(simplifier(m, tol * (7 if loin(m) else 1))))
     return out
 
 
@@ -146,7 +158,7 @@ villes = []
 for f in charger('populated_places_simple'):
     p = f['properties']
     x, y = p['longitude'], p['latitude']
-    if O <= x <= E and S <= y <= N and rang(p) <= (8 if p['adm0name'] == 'France' else 4):
+    if O <= x <= E and S <= y <= N and rang(p) <= (8 if p['adm0name'] == 'France' else 1 if loin([(x, y)]) else 4):
         villes.append([FRANCAIS.get(p['name'], p['name']), round(x, 3), round(y, 3), rang(p)])
 
 fond = {

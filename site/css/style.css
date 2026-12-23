@@ -11,7 +11,7 @@ button{cursor:pointer;border:1px solid var(--trait);background:var(--papier);bor
 button[aria-pressed=true]{background:var(--encre);border-color:var(--encre);color:#fff}
 :focus-visible{outline:3px solid #2b7fd0;outline-offset:2px}
 a{color:inherit}
-header{display:flex;gap:10px;align-items:center;padding:calc(7px + env(safe-area-inset-top)) 12px 7px;background:var(--encre);color:#fff;z-index:20}
+header{display:flex;gap:10px;align-items:center;padding:calc(7px + env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) 7px max(12px,env(safe-area-inset-left));background:var(--encre);color:#fff;z-index:20}
 h1{font-size:17px;margin:0;white-space:nowrap}
 #recherche{position:relative;flex:1;max-width:320px;margin-left:auto}
 #q{width:100%;height:36px;border:0;border-radius:8px;background:#ffffff1f;color:#fff;padding:0 12px;font-size:16px}
@@ -22,21 +22,23 @@ h1{font-size:17px;margin:0;white-space:nowrap}
 #etat{border:0;background:none;color:#fff;padding:0 4px;font-size:12px;white-space:nowrap;text-align:right;line-height:1.25}
 #etat.vieux{color:#ffd27d;font-weight:700}
 #exemple{background:#ffd83d;color:#13263a;font-weight:700;text-align:center;font-size:13px;padding:3px 8px;letter-spacing:.04em}
-main{flex:1;min-height:0;display:flex;position:relative}
+main{flex:1;min-height:0;display:flex;position:relative;z-index:0}
 .page{display:none;flex:1;min-width:0;overflow:auto;position:relative}
 [data-page=carte] #carte,[data-page=coupe] #coupe,[data-page=temsi] #temsi,[data-page=decoder] #decoder,[data-page=sources] #sources{display:block}
-[data-page=carte] #carte{overflow:hidden}
+[data-page=carte] #carte{overflow:hidden;z-index:0}
 #map{position:absolute;inset:0;background:var(--mer);font:inherit}
 .leaflet-bar a{color:var(--encre)}
-#couches{position:absolute;top:10px;left:10px;display:flex;gap:6px;align-items:center;z-index:500}
+.leaflet-touch .leaflet-bar a{width:38px;height:38px;line-height:36px}
+#carte .leaflet-right{right:env(safe-area-inset-right)}
+#couches{position:absolute;top:10px;left:calc(10px + env(safe-area-inset-left));display:flex;gap:6px;align-items:center;z-index:500}
 #couches button,#gps button{box-shadow:0 1px 6px #13263a26}
-#gps{position:absolute;right:10px;bottom:10px;display:flex;gap:6px;align-items:center;z-index:500}
+#gps{position:absolute;right:calc(10px + env(safe-area-inset-right));bottom:10px;display:flex;gap:6px;align-items:center;z-index:500}
 #heure-pluie{background:var(--papier);padding:4px 7px}
 #gps .tag{background:var(--papier);padding:4px 7px}
 #ici{width:46px;height:46px;border-radius:50%;padding:0;display:grid;place-items:center}
 #ici.actif{color:var(--moi)}
 #ici[aria-pressed=true]{background:var(--moi);border-color:var(--moi);color:#fff}
-#legende{position:absolute;left:10px;bottom:10px;z-index:500;margin:0;padding:7px 10px;list-style:none;background:#fbfcfaea;border-radius:10px;font-size:11.5px;line-height:1.55;pointer-events:none}
+#legende{position:absolute;left:calc(10px + env(safe-area-inset-left));bottom:10px;z-index:500;margin:0;padding:7px 10px;list-style:none;background:#fbfcfaea;border-radius:10px;font-size:11.5px;line-height:1.55;pointer-events:none}
 #legende i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:7px}
 .picto{display:grid;place-items:center;width:38px!important;height:20px!important;margin:-10px 0 0 -19px!important;border-radius:5px;background:#fbfcfae6;border:1.5px solid var(--danger);color:var(--danger);font-size:10.5px;font-weight:700}
 .moi{width:0!important;height:0!important;margin:0!important}
@@ -74,7 +76,7 @@ summary{cursor:pointer;color:var(--gris);font-size:13px}
 #etat-terrain .pastille{border:1.5px solid #fff}
 #fil{position:relative;height:190px;margin:2px -14px 0;background:#0f1c28}
 #fil canvas{touch-action:pan-y;cursor:ew-resize}
-#iso{margin-left:auto;font-size:12.5px;color:var(--gris);align-self:center}
+#iso{margin-left:auto;white-space:nowrap;font-size:12.5px;color:var(--gris);align-self:center}
 #dessin{touch-action:none}
 #viseur{position:absolute;pointer-events:none;width:13px;height:13px;margin:-6.5px;border:2px solid var(--encre);border-radius:50%;background:#fff8}
 #lecture{min-height:1.5em;margin:7px 12px;font-size:13px}
@@ -102,7 +104,7 @@ summary{cursor:pointer;color:var(--gris);font-size:13px}
 #t-vue{position:absolute;inset:0;background:none;font:inherit}
 #t-vide{position:absolute;inset:0;margin:0;display:grid;place-items:center;color:var(--gris);font-weight:700;letter-spacing:.05em;pointer-events:none}
 #t-legende{margin:7px 12px;font-size:13px;min-height:1.5em}
-#t-legende button{min-height:26px;padding:0 8px;font-size:12px;margin-left:6px}
+#t-legende button{min-height:34px;padding:0 8px;font-size:12px;margin-left:6px}
 #t-valide{display:flex;gap:8px;align-items:center;padding:0 12px 10px}
 #t-quand{font:inherit;height:38px;border:1px solid var(--trait);border-radius:8px;background:#fff;padding:0 8px}
 #t-auto{padding:8px 12px}
@@ -131,18 +133,61 @@ footer{background:var(--encre);color:#fff;z-index:20;padding-bottom:env(safe-are
 nav{display:flex}
 nav a{flex:1;text-align:center;text-decoration:none;font-size:13px;padding:10px 2px;color:#c3cfda;border-top:3px solid transparent;white-space:nowrap}
 nav a[aria-current]{color:#fff;border-color:#fff;font-weight:700}
-@media(min-width:860px){
-  #scene{height:min(44vh,430px)}#fil{height:min(28vh,250px)}
-  #fiche{width:460px;border-left:1px solid var(--trait)}
-  footer{display:grid;grid-template-columns:1fr auto;align-items:center}
-  nav a{padding:10px 16px}
-  #temps{padding:8px 16px}
-}
+
+/* ---------- Formats ----------
+   Trois dispositions : volet à côté de la carte (paysage), feuille par-dessus (portrait), écran bas (téléphone en paysage).
+   --reste : hauteur laissée aux deux dessins de la fiche une fois retirés les barres, le titre et les boutons. */
+:root{--barres:calc(193px + env(safe-area-inset-top) + env(safe-area-inset-bottom))}
+#coupe,#temsi{padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)}
+#fiche.terrain .fiche-tete h2{line-height:1.2}
 @media(max-width:859px){
-  #fiche{position:absolute;left:0;right:0;bottom:0;max-height:86%;border-radius:16px 16px 0 0;box-shadow:0 -6px 26px #13263a33}
   #temps{grid-template-columns:auto 1fr auto;gap:4px 12px}
   #piste{grid-column:1/-1;grid-row:2;height:40px}
-  #scene{height:min(29vh,260px)}#fil{height:min(20vh,176px)}
-  .actions{flex-wrap:wrap}
+  #couches{right:8px}#couches button:not(.tag){padding:0 10px;font-size:13.5px}#couches .tag{font-size:10px;padding:3px 5px}
+}
+@media(min-width:860px){
+  :root{--barres:calc(112px + env(safe-area-inset-top) + env(safe-area-inset-bottom))}
+  footer{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center}
+  nav a{padding:10px clamp(9px,1.3vw,16px)}
+  #temps{padding:8px 16px}
+}
+@media not all and (min-width:860px) and (min-height:501px) and (orientation:landscape){
+  #fiche{--reste:calc(100dvh - var(--barres) - 118px - 64px);position:absolute;left:0;right:0;bottom:0;max-height:100%;border-radius:16px 16px 0 0;box-shadow:0 -6px 26px #13263a33}
+  #fiche:not(.terrain){max-height:62%}
+  #scene{height:clamp(150px,calc(var(--reste)*.6),min(400px,58vw))}#fil{height:clamp(108px,calc(var(--reste)*.4),230px)}
+  @media(min-width:600px){#scene{height:30dvh}#fil{height:17dvh}}
   body.ouvert #legende,body.ouvert #gps,body:has(#proches:not([hidden])) #legende{display:none}
+}
+@media(min-width:860px) and (min-height:501px) and (orientation:landscape){
+  #fiche{--reste:calc(100dvh - var(--barres) - 122px);width:clamp(400px,34vw,640px);border-left:1px solid var(--trait)}
+  #scene{height:max(170px,calc(var(--reste)*.63))}#fil{height:max(118px,calc(var(--reste)*.37))}
+}
+@media(max-height:500px) and (min-width:560px) and (orientation:landscape){
+  body{display:grid;grid-template:auto auto minmax(0,1fr) auto/minmax(0,1fr) auto}
+  header{grid-area:1/1;padding-block:calc(4px + env(safe-area-inset-top)) 4px;padding-right:6px}
+  h1{display:none}#recherche{margin:0;max-width:230px}#q{height:34px}#etat{margin-left:auto;font-size:11px;min-height:34px}
+  #exemple{grid-area:2/1/3/3;font-size:11px;padding:1px 8px}main{grid-area:3/1/4/3}
+  footer{display:contents}
+  nav{grid-area:1/2;background:var(--encre);color:#fff;padding:env(safe-area-inset-top) max(6px,env(safe-area-inset-right)) 0 0;z-index:20}
+  nav a{padding:0 9px;display:grid;place-items:center;border-top:0;border-bottom:3px solid transparent}
+  #temps{grid-area:4/1/5/3;grid-template-columns:auto auto minmax(0,1fr) auto;gap:10px;background:var(--encre);color:#fff;z-index:20;padding:2px max(12px,env(safe-area-inset-right)) calc(2px + env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))}
+  #piste{grid-column:auto;grid-row:auto;height:42px}#lire{width:36px;height:36px;min-height:36px}#maintenant{min-height:34px}
+  #heure{min-width:0}#heure b{font-size:17px}
+  #couches{top:6px}#couches button{min-height:34px}
+  #legende{display:flex;flex-wrap:wrap;gap:0 12px;bottom:6px;right:calc(66px + env(safe-area-inset-right));width:fit-content;padding:3px 10px;font-size:11px}
+  #legende i{width:9px;height:9px;margin-right:5px}#gps{bottom:6px}
+  #fiche{border-radius:0;box-shadow:none;height:100%;padding:0 max(12px,env(safe-area-inset-right)) 0 max(12px,env(safe-area-inset-left))}
+  #fiche:not(.terrain){max-height:100%;left:auto;width:min(420px,60%);border-left:1px solid var(--trait);padding-left:12px}
+  .fiche-tete{height:42px;margin:0;align-items:center}
+  #fiche.terrain{display:grid;grid-template:42px auto auto/minmax(0,1.12fr) minmax(0,1fr);gap:0 2px;align-content:start}
+  #fiche.terrain .fiche-tete{grid-area:1/1}#fiche.terrain .fermer{position:absolute;right:max(10px,env(safe-area-inset-right));top:3px;height:36px;min-height:36px}
+  #fiche.terrain .actions{grid-area:1/2;margin:0 48px 0 6px;align-items:center;flex-wrap:nowrap}#fiche.terrain .actions button{min-height:34px;padding:0 10px;font-size:13px}
+  #scene,#fil{height:max(136px,calc(100dvh - 134px - env(safe-area-inset-top) - env(safe-area-inset-bottom)));margin:0}
+  #scene{grid-area:2/1;margin-left:calc(-1*max(12px,env(safe-area-inset-left)))}#fil{grid-area:2/2;margin-right:calc(-1*max(12px,env(safe-area-inset-right)))}
+  #brut{grid-area:3/1/4/3}
+  [data-page=coupe] #coupe{display:grid;grid-template:auto minmax(0,1fr)/minmax(230px,1fr) auto;padding-top:0}
+  #trajet{margin:4px 0 4px 12px}#codes,#trajet button{height:34px;min-height:34px}
+  #lecture{grid-area:1/2;margin:0 12px;max-width:52vw;align-self:center;white-space:nowrap;overflow-x:auto;scrollbar-width:none;font-size:12px}
+  #toile{grid-area:2/1/3/3;min-height:0}
+  #t-barre{padding:4px 12px;flex-wrap:nowrap}#t-heures{flex:1 1 auto}#t-carte{min-height:150px}
 }

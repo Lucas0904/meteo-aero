@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { hauteur } from '../site/js/sat.js';
 import { lumiere, soleil } from '../site/js/lumiere.js';
-import { imageRadar } from '../site/js/radar.js';
+import { imageRadar, teinter } from '../site/js/radar.js';
 import { etendues, repere, zones } from '../site/js/coupe.js';
 import { route } from '../site/js/modele.js';
 import { force, precipitation } from '../site/js/dessin.js';
@@ -22,10 +22,13 @@ test('soleil : midi et nuit à Paris le 22 décembre', () => {
   assert.equal(lumiere(Date.UTC(2026, 5, 21, 12), ...p).nuit, 0);
 });
 test('radar : jamais une image future ni trop vieille', () => {
-  const i = { pas: 300, bornes: [], images: [[1000, 'a.png'], [1300, 'b.png']] };
-  assert.equal(imageRadar(1299e3, i).url, 'donnees/a.png');
+  const i = { pas: 300, images: [[1000, 'a.png'], [1300, 'b.png']] };
+  assert.equal(imageRadar(1299e3, i).url, 'a.png');
   assert.equal(imageRadar(1800e3, i).t, 1300e3);
   assert.equal(imageRadar(2000e3, i), null); assert.equal(imageRadar(900e3, i), null); assert.equal(imageRadar(1e6, null), null);
+});
+test('radar : bruine en bleu pâle, pluie inchangée, vide intact', () => {
+  assert.deepEqual([...teinter([124, 117, 101, 62, 255, 224, 0, 255, 0, 0, 0, 0])].map(Math.round), [122, 186, 222, 65, 255, 224, 0, 255, 0, 0, 0, 0]);
 });
 test('satellite dans la coupe : étendues, trous, saut de sommet', () => {
   const r = route(T, 50), v = { lire: (lon, lat) => ({ nuage: lat < 45.5 || lat > 46, sommet: lat > 46.5 ? 30000 : 8000 }) }, e = etendues(v, r, 0, r.total);

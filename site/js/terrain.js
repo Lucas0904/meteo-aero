@@ -58,16 +58,16 @@ export function sceneTerrain(k, { terrain, e, t, pano, haut = 78 }, ech) {
   }
   const f = force(vis), yv = l.some((c) => c.couv === 'VV') ? haut : Math.max(haut, Math.min(y(f > .7 ? 500 : 1500), sol - 40)); brume(g, 0, w, yv, h, f, lum);
   for (const [c, y0, ep, pre, amas] of noms) if (y0 === null) P.ecrire(c.code, [[w * .5, haut + 4], [w * .7, haut + 4], [w * .3, haut + 4]], { t: 12.5, halo: enc.ombre }); else place(c, y0, ep, pre, amas);
-  const cl = { t: 12.5, halo: enc.ombre };
+  const cl = { t: 12.5, halo: enc.ombre }, serre = h < 215;
   if (etat) {
     if (!l.length) P.ecrire(etat.cavok ? 'CAVOK' : etat.ciel || 'NON LU', [[w * .5, y(3500)]], { ...cl, t: 15 });
     const s = autres(etat); if (s) P.ecrire(s, [[w * .8, (yp + sol) / 2], [w * .25, (yp + sol) / 2], [w * .5, (yp + sol) / 2], [w * .8, sol - 20]], { ...cl, t: 14 });
     const q = etat.cavok ? '' : texteVis(etat); if (q) P.ecrire(q, [[w * .24, sol - 12], [w * .5, sol - 12], [w * .24, sol + 14]], { ...cl, t: 14 });
     const pied = (s, x, y, a) => { g.font = `13px ${POLICE}`; g.textAlign = a; g.textBaseline = 'middle'; g.lineWidth = 3.5; g.lineJoin = 'round'; g.strokeStyle = '#0c1820a0'; g.strokeText(s, x, y); g.fillStyle = '#f3f8fb'; g.fillText(s, x, y); };
     const tt = (n) => (n === null || n === undefined ? '//' : `${n < 0 ? 'M' : ''}${String(Math.abs(n)).padStart(2, '0')}`);
-    if (etat.t !== undefined && etat.t !== null) pied(`${tt(etat.t)}/${tt(etat.td)}`, 14, h - 34, 'left');
-    if (etat.qnh) pied(`Q${Math.round(etat.qnh)}`, 14, h - 15, 'left');
-    if (etat.vent) { const v = etat.vent; pied(v.calme ? '00000KT' : `${v.dir === 'VRB' ? 'VRB' : v.dir === null ? '///' : String(v.dir).padStart(3, '0')}${String(v.kt).padStart(2, '0')}${v.rafale ? `G${v.rafale}` : ''}KT`, w - 14, h - 15, 'right'); if (v.variation) pied(v.variation.map((x) => String(x).padStart(3, '0')).join('V'), w - 14, h - 34, 'right'); }
+    if (etat.t !== undefined && etat.t !== null) pied(`${tt(etat.t)}/${tt(etat.td)}`, 14, h - (serre ? 14 : 34), 'left');
+    if (etat.qnh) pied(`Q${Math.round(etat.qnh)}`, serre ? 62 : 14, h - (serre ? 14 : 15), 'left');
+    if (etat.vent) { const v = etat.vent; pied(v.calme ? '00000KT' : `${v.dir === 'VRB' ? 'VRB' : v.dir === null ? '///' : String(v.dir).padStart(3, '0')}${String(v.kt).padStart(2, '0')}${v.rafale ? `G${v.rafale}` : ''}KT`, w - 14, h - 15, 'right'); if (v.variation) pied(v.variation.map((x) => String(x).padStart(3, '0')).join('V'), serre ? w - 88 : w - 14, h - (serre ? 15 : 34), 'right'); }
     if (etat.rvr?.length) etat.rvr.slice(0, 3).forEach((r, i) => pied(`R${r.piste}/${r.m ?? '////'}`, w * .5, h - 15 - i * 19, 'center'));
   }
   graduations(g, w, y, 12, [1000, 2000, 3000, 5000, 7000, 10000], lum, false, true, P);
@@ -75,7 +75,7 @@ export function sceneTerrain(k, { terrain, e, t, pano, haut = 78 }, ech) {
   return { pret, bouge: !!(p || ts || (vent && vent.kt > 2)) && !e?.perime, animer(g, s) {
     if (p && !e.perime) gouttes(g, -10, w + 10, yp - 3, () => sol + 4, p, s, lum, vent ? cote * Math.min(.5, vent.kt / 60) * -1 : .1, gr);
     if (ts && !e.perime && (s === 0 || s % 5.3 < .16 || (s % 5.3 > .24 && s % 5.3 < .32))) eclair(g, w * .66 + 14 * Math.sin(Math.floor(s / 5.3) * 2.1), yp, sol, Math.floor(s / 5.3) + 1);
-    if (vent) manche(g, w * .82, sol + B * .42, cote, vent.calme ? 0 : vent.kt, Math.min(54, B * .8), s);
+    if (vent) manche(g, vent.variation && serre ? w * .36 : Math.min(w * .82, w - 118), sol + B * .42, cote, vent.calme ? 0 : vent.kt, Math.min(54, B * .8), s);
   } };
 }
 

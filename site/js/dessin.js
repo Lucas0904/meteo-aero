@@ -105,21 +105,28 @@ export class Placeur {
   reserver(x, y, w, h) { this.souples.push([x, y, w, h]); }
   touche(x, y, w, h, l = this.pris) { return l.some((b) => x < b[0] + b[2] && b[0] < x + w && y < b[1] + b[3] && b[1] < y + h); }
   libre(x, y, w, h) { return x >= 1 && y >= 1 && x + w <= this.w - 1 && y + h <= this.h - 1 && !this.touche(x, y, w, h); }
-  /** places : [[xCentre, yCentre]]. o : { t taille, gras, c couleur, halo }. */
+  /** Rend la place prise, ou null. places : [[xCentre, yCentre]]. o : { t taille, gras, c couleur, halo, muet : réserve sans écrire }. */
   ecrire(s, places, o = {}) {
     const g = this.g, t = o.t || 12; g.save(); g.font = `${o.gras ? 700 : 400} ${t}px ${POLICE}`; g.textAlign = 'center'; g.textBaseline = 'middle';
     const w = g.measureText(s).width;
     const ici = ([x, y]) => [x - w / 2 - 3, y - t / 2 - 2, w + 6, t + 4], ok = places.filter((q) => this.libre(...ici(q))), p = ok.find((q) => !this.touche(...ici(q), this.souples)) || ok[0];
     if (p) {
       this.bloquer(p[0] - w / 2 - 3, p[1] - t / 2 - 2, w + 6, t + 4);
-      if (o.halo) { g.strokeStyle = o.halo; g.lineWidth = 3.5; g.lineJoin = 'round'; g.strokeText(s, ...p); }
-      g.fillStyle = o.c || '#f3f8fb'; g.fillText(s, ...p);
+      if (!o.muet) this.tracer(s, p, o);
     }
-    g.restore(); return !!p;
+    g.restore(); return p || null;
+  }
+  tracer(s, p, o = {}) {
+    const g = this.g; g.save(); g.font = `${o.gras ? 700 : 400} ${o.t || 12}px ${POLICE}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+    if (o.halo) { g.strokeStyle = o.halo; g.lineWidth = 3.5; g.lineJoin = 'round'; g.strokeText(s, ...p); }
+    g.fillStyle = o.c || '#f3f8fb'; g.fillText(s, ...p);
+    g.restore();
   }
 }
 export function graduations(g, w, y, x, niveaux, lum, traits = true, codes = true, P = null) {
   g.save(); g.font = `11px ${POLICE}`; g.textBaseline = 'middle'; g.textAlign = 'left'; const e = encre(lum);
-  for (const a of niveaux) { if (traits) { g.fillStyle = '#ffffff1f'; g.fillRect(x + 38, y(a), w - x - 38, 1); } if (!codes || P?.touche(x - 2, y(a) - 6, 36, 12)) continue; g.lineWidth = 3; g.lineJoin = 'round'; g.strokeStyle = e.ombre; g.strokeText(a, x, y(a)); g.fillStyle = '#e6eff5'; g.fillText(a, x, y(a)); }
+  // Échelle basse : les cotes trop serrées sont omises, les plus utiles d'abord
+  const cotes = []; for (const a of [1000, 3000, 10000, 5000, 2000, 7000]) if (niveaux.includes(a) && cotes.every((b) => Math.abs(y(a) - y(b)) >= 13)) cotes.push(a);
+  for (const a of niveaux) { if (traits) { g.fillStyle = '#ffffff1f'; g.fillRect(x + 38, y(a), w - x - 38, 1); } if (!codes || !cotes.includes(a) || P?.touche(x - 2, y(a) - 6, 36, 12)) continue; g.lineWidth = 3; g.lineJoin = 'round'; g.strokeStyle = e.ombre; g.strokeText(a, x, y(a)); g.fillStyle = '#e6eff5'; g.fillText(a, x, y(a)); }
   g.restore();
 }

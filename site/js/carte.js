@@ -1,4 +1,5 @@
 // Carte : fond discret, aérodromes, fronts et zones des TEMSI, SIGMET. Tout est dessiné à partir de l'heure du curseur.
+import { coucheRadar } from './radar.js';
 import * as L from '../vendor/leaflet/leaflet-src.esm.js';
 import { barbe } from './barbe.js';
 import { categorie, dangers } from './decodeur.js';
@@ -212,8 +213,8 @@ export function creerCarte(noeud, terrains, { toucher, danger, bouger }) {
       }
       const v = etat.montre.pluie ? etat.pluie : null;
       if (v?.url !== radar?.url) {
-        const vieux = radar?.couche; radar = v && { url: v.url, couche: L.imageOverlay(v.url, v.bornes, { opacity: .72, interactive: false, className: 'pluie', pane: 'pluie' }).addTo(m) };
-        if (vieux) { if (radar) radar.couche.once('load error', () => vieux.remove()); else vieux.remove(); }
+        const vieux = radar?.couche; radar = v && { url: v.url, couche: coucheRadar(L, v.url, { opacity: .78, pane: 'pluie' }).addTo(m) };
+        if (vieux) { if (radar) { radar.couche.once('load', () => vieux.remove()); setTimeout(() => vieux.remove(), 4000); } else vieux.remove(); }
       }
       trace.setLatLngs(etat.trajet.map((a) => [a.lat, a.lon]));
       orage.redraw(); lignes.redraw(); points.redraw();
