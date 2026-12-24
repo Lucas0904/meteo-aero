@@ -35,6 +35,7 @@ jobs:
       - name: Données
         run: |
           cp -r site _site
+          echo "$GITHUB_SHA" > _site/version.txt
           node scripts/recuperer.mjs _site/donnees "$SITE"
         env:
           SITE: ${{ steps.pages.outputs.base_url }}

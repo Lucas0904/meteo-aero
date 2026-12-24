@@ -321,7 +321,9 @@ function brancher() {
   ul.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) ouvrir(b.dataset.oaci); });
   document.addEventListener('click', (e) => { if (!e.target.closest('#recherche')) ul.hidden = true; });
   addEventListener('hashchange', page); addEventListener('resize', tout);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) actualiser(); });
+  // Au retour dans l'appli : nouvelle version publiée → rechargement, sinon simple mise à jour des données
+  const version = () => fetch('version.txt', { cache: 'no-cache' }).then((r) => (r.ok ? r.text() : null)).catch(() => null), lancee = version();
+  document.addEventListener('visibilitychange', async () => { if (document.hidden) return; actualiser(); const [a, b] = await Promise.all([lancee, version()]); if (a && b && a !== b) location.reload(); });
   setInterval(actualiser, 2 * MIN);
   setInterval(() => { maint = horloge(); if (gps.point) position(); tout(); }, 30e3);
 }

@@ -12,7 +12,7 @@ self.addEventListener('fetch', (e) => {
   if (u.origin !== location.origin) return;
   e.respondWith(caches.open(BOITE).then(async (b) => {
     try {
-      const r = await fetch(e.request, { signal: AbortSignal.timeout(8000) });
+      const r = await fetch(e.request.url, { cache: 'no-cache', signal: AbortSignal.timeout(8000) });  // sans cela, GitHub laisse 10 min l'ancienne version
       if (r.ok) b.put(e.request, r.clone());
       return r;
     } catch (x) {
